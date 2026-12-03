@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1219">
+<title>家の間取り</title>
+<style>
+/* 家の間取り図（/house）。部屋と機器の置き場所は house.json。patch_house_20261119 */
+:root{
+  color-scheme: dark;
+  --bg:#0d1219; --panel:#161d28; --panel2:#1d2633; --line:#28344a; --ink:#e9eef4; --mute:#8a97a9;
+  --sun:#f4b544; --ok:#5ed49c; --hot:#ff6b5a; --cool:#5aa9ff;
+  --floor:#202a38; --hall:#1a222e; --wall:#3a4a62; --wall2:#2c3a50; --slab1:#121923; --slab2:#0f151d;
+  --out:rgba(94,212,156,.10); --outline:rgba(94,212,156,.45);
+  --num:"SF Pro Rounded","SF Pro Display",-apple-system,"Helvetica Neue",sans-serif;
+}
+@media (prefers-color-scheme: light){
+  :root{ color-scheme: light; --bg:#f2f3f6; --panel:#fff; --panel2:#f2f4f8; --line:#dfe3ea; --ink:#121821; --mute:#687385;
+    --sun:#d68a00; --ok:#16a067; --hot:#e0402e; --cool:#2f7fe0;
+    --floor:#eef1f5; --hall:#e3e7ed; --wall:#c3ccd8; --wall2:#d5dce5; --slab1:#cfd6df; --slab2:#bcc5d1;
+    --out:rgba(22,160,103,.08); --outline:rgba(22,160,103,.5); }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;-webkit-tap-highlight-color:transparent}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+.wrap{max-width:1400px;margin:0 auto;display:grid;gap:12px;
+  padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.btn{font:700 15px -apple-system,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px;text-decoration:none;cursor:pointer}
+.btn.on{background:var(--sun);color:#111;border-color:var(--sun)}
+.btn:disabled{opacity:.4;cursor:default}
+h1{font-size:20px;margin:0;font-weight:800}
+.meta{margin-left:auto;font-size:12px;color:var(--mute)}
+.sum{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:var(--panel);border-radius:14px;padding:8px 12px;min-width:0}
+.chip .k{font-size:11px;color:var(--mute)}
+.chip .v{font-size:20px;font-weight:700;line-height:1.15}
+.chip .v small{font-size:.55em;color:var(--mute);margin-left:2px;font-weight:600}
+.chip .s{font-size:11px;color:var(--mute)}
+.others{font-size:12px;color:var(--mute)}
+.others b{color:var(--ink);font-weight:600}
+.floors{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr))}
+.card{background:var(--panel);border-radius:20px;padding:12px 12px 6px;min-width:0}
+.card h2{font-size:15px;margin:0 0 4px 4px;font-weight:700}
+.card h2 span{font-weight:500;color:var(--mute);font-size:12px;margin-left:6px}
+.stage{position:relative;touch-action:pan-y}
+.stage svg{display:block;width:100%;height:auto;overflow:visible}
+.ov{position:absolute;inset:0;pointer-events:none}
+.rl{position:absolute;transform:translate(-50%,-50%);text-align:center;white-space:nowrap;line-height:1.15;pointer-events:none}
+.rl .n{font-size:12px;font-weight:700;opacity:.85}
+.rl .t{font-size:11px;color:var(--mute)}
+.rl .t b{font-size:13px;color:var(--ink)}
+.dev{position:absolute;width:0;height:0;pointer-events:none}
+.dev .dot{position:absolute;left:-5px;top:-3px;width:10px;height:6px;border-radius:50%;background:var(--mute);opacity:.7}
+.dev .stem{position:absolute;left:-1px;bottom:0;width:2px;height:22px;background:var(--line)}
+.dev .b{position:absolute;left:0;bottom:22px;transform:translateX(-50%);pointer-events:auto;cursor:pointer;
+  display:flex;align-items:center;gap:4px;white-space:nowrap;background:var(--panel);border:2px solid var(--line);
+  border-radius:12px;padding:3px 7px 3px 5px;box-shadow:0 2px 8px rgba(0,0,0,.25);font-size:12px;line-height:1.1;user-select:none;-webkit-user-select:none}
+.dev .ic{font-size:17px}
+.dev .tx{display:flex;flex-direction:column}
+.dev .nm{font-size:10px;color:var(--mute)}
+.dev .vl{font-weight:700;font-size:13px}
+.dev .vl small{font-size:10px;color:var(--mute);margin-left:1px;font-weight:600}
+.dev.on .b{border-color:var(--ok)} .dev.on .dot{background:var(--ok)}
+.dev.hi .b{border-color:var(--sun)} .dev.hi .dot{background:var(--sun)}
+.dev.max .b{border-color:var(--hot)} .dev.max .dot{background:var(--hot)}
+.dev.warn .b{border-color:var(--hot)}
+.dev.off .b{opacity:.62}
+.dev.na .b{opacity:.45;border-style:dashed}
+.dev.mini .b{padding:2px 4px} .dev.mini .stem{height:12px} .dev.mini .b{bottom:12px}
+.dev .gs{font-size:9px;color:var(--mute);border:1px solid var(--line);border-radius:5px;padding:0 3px;margin-left:2px}
+.compact .dev .nm{display:none}
+.compact .dev .ic{font-size:14px}
+.compact .dev .vl{font-size:11px}
+.compact .rl .n{font-size:10px}
+.edit .dev .b{touch-action:none;cursor:grab;outline:2px dashed var(--sun);outline-offset:1px}
+.dev.drag{z-index:5} .dev.drag .b{cursor:grabbing;opacity:1}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--mute);padding:2px 6px 8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.tray{background:var(--panel);border-radius:16px;padding:10px 12px;font-size:13px}
+.tray .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.tray .c{border:1px dashed var(--sun);border-radius:10px;padding:5px 8px;cursor:grab;user-select:none;-webkit-user-select:none;touch-action:none;background:var(--panel2)}
+.tray p{margin:0;color:var(--mute);font-size:12px}
+.ghost{position:fixed;z-index:50;pointer-events:none;transform:translate(-50%,-100%);background:var(--panel);border:2px solid var(--sun);border-radius:10px;padding:4px 8px;font-size:13px}
+.sheet{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(440px,calc(100% - 24px));
+  background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.4);z-index:20}
+.sheet .hd{display:flex;align-items:center;gap:10px}
+.sheet .hd .ic{font-size:30px}
+.sheet .hd h3{margin:0;font-size:18px}
+.sheet .hd .x{margin-left:auto}
+.sheet .big{font-size:34px;font-weight:700;margin:8px 0 2px}
+.sheet .big small{font-size:.45em;color:var(--mute);margin-left:3px}
+.sheet table{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+.sheet td{padding:5px 0;border-top:1px solid var(--line)}
+.sheet td:last-child{text-align:right;font-weight:600}
+.sheet .src{font-size:12px;color:var(--mute);margin-top:8px}
+.sheet .row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
+.sheet input{font:15px -apple-system,sans-serif;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:7px 9px;min-width:0}
+.err{color:var(--hot);font-size:13px}
+/* 間取りを作る（上から見た図） */
+.plan{background:var(--panel);border-radius:20px;padding:12px}
+.plan .bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.plan .bar .btn{font-size:14px;padding:7px 11px}
+.plan .bar .sp{flex:1}
+.plan .help{font-size:12px;color:var(--mute);margin:0 0 8px}
+.plan svg{display:block;width:100%;height:auto;max-height:62vh;touch-action:none;user-select:none;-webkit-user-select:none;background:var(--panel2);border-radius:14px}
+.plan .gl{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+.plan .gl.m{stroke:var(--wall2)}
+.plan .rm{fill:var(--floor);stroke:var(--wall);stroke-width:2;vector-effect:non-scaling-stroke;cursor:move}
+.plan .rm.hall{fill:var(--hall)}
+.plan .rm.outdoor{fill:var(--out);stroke:var(--outline);stroke-dasharray:6 4}
+.plan .rm.sel{stroke:var(--sun);stroke-width:3}
+.plan .rm.bad{stroke:var(--hot)}
+.plan .hd{fill:var(--sun);stroke:var(--panel);stroke-width:2;vector-effect:non-scaling-stroke;cursor:nwse-resize}
+.plan text{fill:var(--ink);font-family:-apple-system,"Hiragino Sans",sans-serif;pointer-events:none;text-anchor:middle;dominant-baseline:middle}
+.plan text.sz{fill:var(--mute)}
+.plan .dv{fill:var(--mute);opacity:.6;pointer-events:none}
+.plan .edit{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:13px}
+.plan input,.plan select{font:15px -apple-system,sans-serif;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:7px 9px;min-width:0}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="btn" href="/" id="back">‹ 戻る</a>
+    <h1>家の間取り</h1>
+    <button class="btn" id="planBtn">📐 間取りを作る</button><button class="btn" id="editBtn">✎ 機器の配置</button>
+    <span class="meta" id="meta">読み込み中…</span>
+  </header>
+  <div class="sum" id="sum"></div>
+  <div class="others" id="others"></div>
+  <div class="err" id="err" hidden></div>
+  <div class="tray" id="tray" hidden>
+    <b>配置を変える</b>
+    <p>機器の吹き出しをドラッグして好きな場所へ（別の階へも動かせます）。動かすと自動で保存します。タップすると名前やアイコンも変えられます。</p>
+    <div id="trayList"></div>
+  </div>
+  <section class="plan" id="plan" hidden>
+    <div class="bar" id="planBar"></div>
+    <p class="help">上から見た図です。部屋をドラッグで移動、角の丸をドラッグで大きさを変えます（0.25m きざみ・マス目は 1m）。部屋をタップすると名前や種類を変えられます。部屋の中の機器も一緒に動きます。変えるとすぐ保存され、下の立体図にも反映されます。</p>
+    <svg id="planSvg"></svg>
+    <div class="edit" id="planEdit"></div>
+  </section>
+  <div class="floors" id="floors"></div>
+  <div class="legend">
+    <span><i style="background:var(--ok)"></i>動いている</span><span><i style="background:var(--sun)"></i>500W 以上</span><span><i style="background:var(--hot)"></i>1200W 以上・注意</span>
+    <span><span class="gs" style="font-size:10px;border:1px solid var(--line);border-radius:5px;padding:0 3px">推定</span> 家全体の電気の変化から見分けた値</span>
+    <span>床の色は部屋の温度（青＝寒い・緑＝ちょうどいい・赤＝暑い）</span>
+  </div>
+</div>
+<div class="sheet" id="sheet" hidden></div>
+
+<script>
+'use strict';
+const C = 0.866, S = 0.5, U = 40, WALL = 0.5, SLAB = 0.3;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const P = (x, y, z = 0) => [(x - y) * U * C, (x + y) * U * S - z * U];
+const fmtW = w => w >= 10000 ? (w / 1000).toFixed(1) + 'k' : Math.round(w).toLocaleString();
+const hm = t => { if (!t) return '—'; const d = new Date(typeof t === 'number' ? t * 1000 : t); return isNaN(d) ? '—' : d.toLocaleTimeString('ja-JP', {hour: '2-digit', minute: '2-digit'}); };
+
+let house = null, dash = null, now = null, editing = false, dragging = false, openId = null;
+const stages = {};   // floorId -> {el, vb}
+
+/* ---------------- データ ---------------- */
+async function getJSON(u) { const r = await fetch(u, {cache: 'no-store'}); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
+async function loadHouse() { house = await getJSON('/api/house'); if (house.error) throw new Error(house.error); }
+async function loadLive() {
+  const [d, n] = await Promise.allSettled([getJSON('/api/dashboard'), getJSON('/api/appliances/now')]);
+  if (d.status === 'fulfilled') dash = d.value;
+  if (n.status === 'fulfilled') now = n.value;
+  const bad = [d, n].filter(x => x.status === 'rejected');
+  $('err').hidden = !bad.length;
+  $('err').textContent = bad.length ? '一部のデータが取れませんでした: ' + bad.map(x => x.reason.message).join(' / ') : '';
+}
+
+function sensorOf(name) {
+  const r = ((dash?.switchbot?.rooms) || []).find(r => r.name === name || r.room === name);
+  if (r) return {temp: r.temp_c, hum: r.humidity, battery: r.battery, at: r.at, by: 'SwitchBot ' + (r.type || '')};
+  const d = ((dash?.devices) || []).find(d => d.name === name);
+  if (d) {
+    const g = k => (d.sensors || []).find(s => s.key === k);
+    return {temp: g('te')?.value, hum: g('hu')?.value, at: g('te')?.at, by: 'Nature Remo'};
+  }
+  return null;
+}
+const guessKws = src => src.slice(6).split('|').filter(Boolean);
+const isGuessFor = (item, kws) => item.source !== 'plug' && kws.some(k => item.name.includes(k));
+const lvl = w => w >= 1200 ? 'max' : w >= 500 ? 'hi' : w >= 3 ? 'on' : 'off';
+
+// 1 台ぶんの「いま」をまとめる
+function info(dev) {
+  const src = dev.src || '', [kind, ...rest] = src.split(':'), key = rest.join(':');
+  const o = {state: 'na', val: '—', unit: '', sub: '', rows: [], by: '', link: null, guess: false, w: null};
+  if (kind === 'aircon') {
+    const a = ((dash?.aircons) || []).find(a => a.ip === key);
+    o.by = 'エアコン本体から LAN（ECHONET Lite）で実測'; o.link = '/aircon';
+    if (a) {
+      o.w = a.on ? (a.power_w || 0) : 0;
+      Object.assign(o, a.on ? {val: fmtW(o.w), unit: 'W', state: lvl(Math.max(o.w, 3))} : {val: 'オフ', state: 'off'});
+      o.sub = a.on ? `${a.mode || ''} ${a.set_c ?? ''}℃` : '';
+      o.rows = [['運転', a.on ? 'オン' : 'オフ'], ['モード', a.mode], ['設定温度', a.set_c != null ? a.set_c + '℃' : '—'],
+        ['室温（エアコン）', a.room_c != null ? a.room_c + '℃' : '—'], ['外気温（室外機）', a.out_c != null ? a.out_c + '℃' : '—'],
+        ['いまの電力', a.on ? fmtW(o.w) + ' W' : '0 W'], ['今日', (a.today_kwh ?? 0).toFixed(2) + ' kWh'], ['更新', hm(a.at)]];
+    }
+  } else if (kind === 'plug') {
+    const p = ((now?.plugs) || []).find(p => p.id === key);
+    o.by = 'SwitchBot プラグミニで実測'; o.link = '/plugs';
+    if (p) {
+      o.w = p.on ? (p.power_w || 0) : 0;
+      Object.assign(o, p.on ? {val: fmtW(o.w), unit: 'W', state: lvl(o.w)} : {val: 'オフ', state: 'off'});
+      o.sub = '今日 ' + (+(p.today_kwh || 0)).toFixed(2) + ' kWh';
+      o.rows = [['電源', p.on ? 'オン' : 'オフ'], ['いまの電力', fmtW(o.w) + ' W'], ['今日', (+(p.today_kwh || 0)).toFixed(2) + ' kWh'],
+        ['今日オンだった時間', p.on_min_today != null ? Math.floor(p.on_min_today / 60) + '時間' + (p.on_min_today % 60) + '分' : '—'],
+        ['電圧', p.voltage != null ? p.voltage + ' V' : '—'], ['更新', hm(p.at)]];
+    }
+  } else if (kind === 'sensor') {
+    const s = sensorOf(key);
+    o.by = (s?.by || '温湿度計') + '（' + key + '）'; o.link = '/rooms';
+    if (s && s.temp != null) {
+      Object.assign(o, {val: (+s.temp).toFixed(1), unit: '℃', sub: s.hum != null ? s.hum + '%' : '', state: 'on', temp: s.temp, hum: s.hum, sensor: true});
+      o.rows = [['温度', s.temp + '℃'], ['湿度', s.hum != null ? s.hum + '%' : '—'], ['電池', s.battery != null ? s.battery + '%' : '—'], ['更新', hm(s.at)]];
+      if (s.battery != null && s.battery <= 15) o.state = 'warn';
+    }
+  } else if (kind === 'lock') {
+    const l = ((dash?.switchbot?.locks) || []).find(l => l.id === key);
+    o.by = 'SwitchBot ロック';
+    if (l) {
+      const locked = l.state === 'locked';
+      Object.assign(o, {val: locked ? '施錠' : l.state === 'unlocked' ? '解錠' : (l.state || '—'), state: locked ? 'on' : 'warn'});
+      o.sub = l.door === 'opened' ? 'ドア開' : l.door === 'closed' ? 'ドア閉' : '';
+      o.rows = [['鍵', o.val], ['ドア', l.door === 'opened' ? '開いている' : l.door === 'closed' ? '閉まっている' : '—'],
+        ['電池', l.battery != null ? l.battery + '%' : '—'], ['最後に変わった', hm(l.changed_at)]];
+    }
+  } else if (kind === 'tv') {
+    const t = ((dash?.tv) || []).find(t => t.ip === key);
+    o.by = 'テレビに LAN で問い合わせ';
+    if (t) {
+      Object.assign(o, t.on ? {val: 'オン', state: 'on'} : t.on === false ? {val: 'オフ', state: 'off'} : {val: '—', state: 'off'});
+      o.sub = t.title || t.app || '';
+      o.rows = [['電源', o.val], ['アプリ', t.app || '—'], ['番組・タイトル', t.title || '—'], ['音量', t.muted ? 'ミュート' : (t.volume ?? '—')]];
+    }
+  } else if (kind === 'guess') {
+    const items = ((now?.items) || []).filter(i => isGuessFor(i, guessKws(src)));
+    o.guess = true; o.link = '/appliances';
+    o.by = 'この家電は直接は測れないので、家全体の電気の変化から「動いていそう」と見分けた値です（推定）';
+    if (now) {
+      if (items.length) {
+        o.w = items.reduce((a, i) => a + (i.power_w || 0), 0);
+        Object.assign(o, {val: '約' + fmtW(o.w), unit: 'W', state: lvl(o.w)});
+        const since = Math.min(...items.map(i => i.since || Infinity));
+        o.sub = isFinite(since) ? hm(since) + '〜' : '';
+        o.rows = items.map(i => [i.name, '約' + fmtW(i.power_w) + ' W' + (i.min != null ? '・' + Math.round(i.min) + '分' : '')]);
+        if (isFinite(since)) o.rows.push(['動き始め', hm(since)]);
+      } else {
+        Object.assign(o, {val: '停止', state: 'off'});
+        o.rows = [['いまの見分け', '動いていなさそう']];
+      }
+    }
+  } else if (kind === 'battery') {
+    const b = dash?.battery;
+    o.by = '蓄電池（パワコン）から LAN で実測'; o.link = '/battery';
+    if (b) {
+      const pw = b.power_w || 0;
+      Object.assign(o, {val: b.soc ?? '—', unit: '%', state: b.soc != null && b.soc <= 15 ? 'warn' : Math.abs(pw) >= 3 ? 'on' : 'off'});
+      o.sub = (b.status || '') + (Math.abs(pw) >= 3 ? ' ' + fmtW(Math.abs(pw)) + 'W' : '');
+      o.rows = [['残り', b.soc + '%（' + fmtW(b.remaining_wh || 0) + ' Wh）'], ['状態', b.status || '—'], ['いまの電力', (pw > 0 ? '充電 ' : pw < 0 ? '放電 ' : '') + fmtW(Math.abs(pw)) + ' W'],
+        ['今日の充電 / 放電', (dash.today?.charge_kwh ?? 0).toFixed(1) + ' / ' + (dash.today?.discharge_kwh ?? 0).toFixed(1) + ' kWh'], ['モード', b.mode || '—']];
+    }
+  } else if (kind === 'solar') {
+    const s = dash?.solar;
+    o.by = 'パワコン＋外部機器から LAN で実測'; o.link = '/solar';
+    if (s) {
+      o.w = (s.power_w || 0) + (dash.external?.power_w || 0);
+      Object.assign(o, {val: fmtW(o.w), unit: 'W', state: o.w >= 3 ? 'on' : 'off'});
+      o.sub = '今日 ' + (dash.today?.gen_kwh ?? 0).toFixed(1) + ' kWh';
+      o.rows = [['いまの発電', fmtW(o.w) + ' W'], ['パワコン / 外部機器', fmtW(s.power_w || 0) + ' / ' + fmtW(dash.external?.power_w || 0) + ' W'], ['今日', (dash.today?.gen_kwh ?? 0).toFixed(1) + ' kWh']];
+    }
+  }
+  return o;
+}
+
+/* ---------------- 描く ---------------- */
+const poly = pts => pts.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ');
+function tempColor(t) {
+  // 16℃ 青 → 21℃ 緑 → 25℃ 橙 → 29℃ 赤
+  const st = [[16, 215], [21, 150], [25, 38], [29, 5]];
+  t = Math.max(16, Math.min(29, t));
+  for (let i = 1; i < st.length; i++) if (t <= st[i][0]) {
+    const [t0, h0] = st[i - 1], [t1, h1] = st[i];
+    return `hsla(${h0 + (h1 - h0) * (t - t0) / (t1 - t0)},70%,52%,.30)`;
+  }
+}
+const inRoom = (r, d) => d.x >= r.x && d.x <= r.x + r.w && d.y >= r.y && d.y <= r.y + r.h;
+
+function render() {
+  if (!house) return;
+  const box = $('floors');
+  if (!box.children.length || box.dataset.n !== String(house.floors.length)) {
+    box.innerHTML = house.floors.map(f => `<section class="card"><h2>${esc(f.name)}<span id="ft-${esc(f.id)}"></span></h2><div class="stage" data-floor="${esc(f.id)}"><svg></svg><div class="ov"></div></div></section>`).join('');
+    box.dataset.n = house.floors.length;
+    box.querySelectorAll('.stage').forEach(el => { stages[el.dataset.floor] = {el}; });
+  }
+  const infos = {};
+  house.devices.forEach(d => { infos[d.id] = info(d); });
+  for (const f of house.floors) drawFloor(f, infos);
+  drawSummary(infos);
+  if (openId) openSheet(openId, true);
+  if (editing) drawTray();
+}
+
+function drawFloor(f, infos) {
+  const st = stages[f.id]; if (!st) return;
+  const rooms = f.rooms, devs = house.devices.filter(d => d.floor === f.id);
+  const inside = rooms.filter(r => r.kind !== 'outdoor');
+  const pts = [];
+  for (const r of rooms) for (const [x, y] of [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]]) pts.push(P(x, y, 0), P(x, y, -SLAB));
+  devs.forEach(d => pts.push(P(d.x, d.y)));
+  const minX = Math.min(...pts.map(p => p[0])) - 50, maxX = Math.max(...pts.map(p => p[0])) + 50;
+  const minY = Math.min(...pts.map(p => p[1])) - 60, maxY = Math.max(...pts.map(p => p[1])) + 12;
+  st.vb = {x: minX, y: minY, w: maxX - minX, h: maxY - minY};
+  const svg = st.el.querySelector('svg');
+  svg.setAttribute('viewBox', `${minX} ${minY} ${st.vb.w} ${st.vb.h}`);
+
+  // 部屋の温度（部屋の中にある温湿度計のうち最初のもの）
+  const roomT = {}, used = new Set();
+  for (const r of rooms) {
+    const d = devs.find(d => d.src?.startsWith('sensor:') && inRoom(r, d) && infos[d.id].temp != null);
+    if (d) { roomT[r.id] = infos[d.id]; used.add(d.id); }
+  }
+  let g = '';
+  // 床の厚み（手前の 2 面）
+  if (inside.length) {
+    const x0 = Math.min(...inside.map(r => r.x)), x1 = Math.max(...inside.map(r => r.x + r.w));
+    const y0 = Math.min(...inside.map(r => r.y)), y1 = Math.max(...inside.map(r => r.y + r.h));
+    g += `<polygon points="${poly([P(x0, y1), P(x1, y1), P(x1, y1, -SLAB), P(x0, y1, -SLAB)])}" fill="var(--slab1)"/>`;
+    g += `<polygon points="${poly([P(x1, y0), P(x1, y1), P(x1, y1, -SLAB), P(x1, y0, -SLAB)])}" fill="var(--slab2)"/>`;
+  }
+  for (const r of rooms) {
+    const c = [P(r.x, r.y), P(r.x + r.w, r.y), P(r.x + r.w, r.y + r.h), P(r.x, r.y + r.h)];
+    if (r.kind === 'outdoor') {
+      g += `<polygon points="${poly(c)}" fill="var(--out)" stroke="var(--outline)" stroke-width="1.5" stroke-dasharray="5 4"/>`;
+      continue;
+    }
+    const t = roomT[r.id];
+    g += `<polygon points="${poly(c)}" fill="var(${r.kind === 'hall' ? '--hall' : '--floor'})" stroke="var(--wall)" stroke-width="1.5"/>`;
+    if (t) g += `<polygon points="${poly(c)}" fill="${tempColor(t.temp)}"/>`;
+  }
+  // 奥の壁（低い切り口の壁）。奥から手前の順に
+  const walls = [];
+  for (const r of inside) {
+    walls.push({d: r.x + r.w / 2 + r.y, a: [r.x, r.y], b: [r.x + r.w, r.y], f: 'var(--wall)'});
+    walls.push({d: r.x + r.y + r.h / 2, a: [r.x, r.y], b: [r.x, r.y + r.h], f: 'var(--wall2)'});
+  }
+  walls.sort((p, q) => p.d - q.d);
+  for (const w of walls) {
+    g += `<polygon points="${poly([P(...w.a), P(...w.b), P(...w.b, WALL), P(...w.a, WALL)])}" fill="${w.f}" fill-opacity=".75" stroke="var(--wall)" stroke-width="1"/>`;
+  }
+  svg.innerHTML = g;
+
+  // 文字と機器（HTML を重ねる）
+  const pos = (x, y) => { const [sx, sy] = P(x, y); return `left:${((sx - minX) / st.vb.w * 100).toFixed(3)}%;top:${((sy - minY) / st.vb.h * 100).toFixed(3)}%`; };
+  let h = '';
+  for (const r of rooms) {
+    const t = roomT[r.id];
+    h += `<div class="rl" style="${pos(r.x + r.w / 2, r.y + r.h / 2)}"><div class="n">${esc(r.name)}</div>` +
+      (t ? `<div class="t num"><b>${(+t.temp).toFixed(1)}℃</b>${t.hum != null ? ' ' + t.hum + '%' : ''}</div>` : '') + '</div>';
+  }
+  const order = [...devs].sort((a, b) => (a.x + a.y) - (b.x + b.y));
+  for (const d of order) {
+    // 止まっているもの・部屋の温度に使っている温湿度計・閉まっている鍵はアイコンだけにして、ごちゃごちゃさせない
+    const o = infos[d.id], kind = (d.src || '').split(':')[0];
+    const mini = used.has(d.id) || (kind === 'lock' && o.state === 'on') ||
+      (['off', 'na'].includes(o.state) && !['sensor', 'battery', 'solar'].includes(kind));
+    h += `<div class="dev ${o.state}${mini ? ' mini' : ''}" data-id="${esc(d.id)}" style="${pos(d.x, d.y)}"><i class="dot"></i><i class="stem"></i>` +
+      `<div class="b" title="${esc(d.name)}"><span class="ic">${esc(d.icon || '•')}</span>` +
+      (mini ? '' : `<span class="tx"><span class="nm">${esc(d.name)}</span><span class="vl num">${esc(o.val)}${o.unit ? `<small>${esc(o.unit)}</small>` : ''}${o.sub && o.unit !== 'W' ? ` <small>${esc(o.sub)}</small>` : ''}${o.guess ? '<span class="gs">推定</span>' : ''}</span></span>`) +
+      '</div></div>';
+  }
+  st.el.querySelector('.ov').innerHTML = h;
+  st.el.classList.toggle('compact', st.el.clientWidth < 560);
+  const fw = devs.reduce((a, d) => a + (infos[d.id].w || 0), 0);
+  const ft = $('ft-' + f.id);
+  if (ft) ft.textContent = fw ? `わかっている分 ${fmtW(fw)} W` : '';
+}
+
+function drawSummary(infos) {
+  if (!dash) return;
+  const b = dash.battery || {}, n = dash.now || {};
+  const solar = (dash.solar?.power_w || 0) + (dash.external?.power_w || 0);
+  const out = house.devices.map(d => infos[d.id]).find(o => o.sensor && /ウッドデッキ|外/.test(o.by));
+  const grid = n.power_w || 0;
+  const chip = (k, v, u, s) => `<div class="chip"><div class="k">${k}</div><div class="v num">${v}<small>${u}</small></div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+  $('sum').innerHTML =
+    chip('🏠 家全体', fmtW(dash.home_w || 0), 'W', now ? `いつもの分 ${fmtW(now.base_w || 0)}W` : '') +
+    chip('☀ 発電', fmtW(solar), 'W', '今日 ' + (dash.today?.gen_kwh ?? 0).toFixed(1) + ' kWh') +
+    chip('🔋 蓄電池', b.soc ?? '—', '%', (b.status || '') + (b.power_w ? ' ' + fmtW(Math.abs(b.power_w)) + 'W' : '')) +
+    chip(grid >= 0 ? '⚡ 買電' : '⚡ 売電', fmtW(Math.abs(grid)), 'W', '今日 ' + Math.round(dash.today?.buy_yen ?? 0) + '円') +
+    (out ? chip('🌳 外', (+out.temp).toFixed(1), '℃', out.hum != null ? '湿度 ' + out.hum + '%' : '') : '');
+  // 間取りに置いていない推定の動き
+  const kws = house.devices.filter(d => d.src?.startsWith('guess:')).map(d => guessKws(d.src));
+  const rest = ((now?.items) || []).filter(i => i.source !== 'plug' && !kws.some(k => isGuessFor(i, k)));
+  $('others').innerHTML = rest.length ? 'ほかに動いていそうなもの（場所は不明・推定）: ' + rest.map(i => `<b>${esc(i.name)}</b> 約${fmtW(i.power_w)}W`).join('、') : '';
+  $('meta').textContent = '更新 ' + hm(n.updated || new Date().toISOString());
+}
+
+/* ---------------- 詳しく ---------------- */
+function openSheet(id, refresh) {
+  const d = house.devices.find(d => d.id === id);
+  if (!d) { closeSheet(); return; }
+  const sh = $('sheet');
+  if (refresh && sh.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  openId = id;
+  const o = info(d);
+  sh.innerHTML = `<div class="hd"><span class="ic">${esc(d.icon)}</span><h3>${esc(d.name)}</h3><button class="btn x" id="shX">閉じる</button></div>
+    <div class="big num">${esc(o.val)}<small>${esc(o.unit)}</small>${o.guess ? ' <span class="gs" style="font-size:12px">推定</span>' : ''}</div>
+    ${o.sub ? `<div class="s" style="color:var(--mute)">${esc(o.sub)}</div>` : ''}
+    <table>${o.rows.map(r => `<tr><td>${esc(r[0])}</td><td class="num">${esc(r[1] ?? '—')}</td></tr>`).join('')}</table>
+    <div class="src">${o.state === 'na' && !o.guess ? 'データが見つかりません。' : ''}${esc(o.by)}</div>
+    ${o.link ? `<div class="row"><a class="btn" href="${o.link}">グラフ・くわしく ›</a></div>` : ''}
+    ${editing ? `<div class="row"><input id="shIcon" value="${esc(d.icon)}" style="width:56px" maxlength="4" aria-label="アイコン"><input id="shName" value="${esc(d.name)}" style="flex:1" maxlength="30" aria-label="名前"><button class="btn" id="shSave">変更</button><button class="btn" id="shDel">間取りから外す</button></div>` : ''}`;
+  sh.hidden = false;
+  $('shX').onclick = closeSheet;
+  if (editing) {
+    $('shSave').onclick = () => { d.icon = $('shIcon').value.trim() || d.icon; d.name = $('shName').value.trim() || d.name; save(); render(); };
+    $('shDel').onclick = () => { house.devices = house.devices.filter(x => x !== d); closeSheet(); save(); render(); };
+  }
+}
+function closeSheet() { openId = null; $('sheet').hidden = true; }
+
+/* ---------------- 配置を変える ---------------- */
+let saveT = null;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(async () => {
+    try {
+      const r = await fetch('/api/house', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({floors: house.floors, devices: house.devices})});
+      const j = await r.json();
+      if (j.error) throw new Error(j.error);
+      $('meta').textContent = '配置を保存しました';
+    } catch (e) { $('err').hidden = false; $('err').textContent = '保存できませんでした: ' + e.message; }
+  }, 400);
+}
+
+// 画面の点 → どの階の、床のどこか
+function toFloor(cx, cy) {
+  for (const [fid, st] of Object.entries(stages)) {
+    const r = st.el.getBoundingClientRect();
+    if (!st.vb || cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) continue;
+    const sx = st.vb.x + (cx - r.left) / r.width * st.vb.w, sy = st.vb.y + (cy - r.top) / r.height * st.vb.h;
+    const a = sx / (U * C), b = sy / (U * S);
+    const snap = v => Math.round(v * 10) / 10;
+    return {floor: fid, x: snap((a + b) / 2), y: snap((b - a) / 2)};
+  }
+  return null;
+}
+
+// まだ間取りに置いていない、測れるもの
+function unplaced() {
+  if (!dash) return [];
+  const have = new Set(house.devices.map(d => d.src));
+  const list = [];
+  ((now?.plugs) || []).forEach(p => list.push({src: 'plug:' + p.id, name: p.label || p.name, icon: '🔌'}));
+  ((dash.aircons) || []).forEach(a => a.ip && list.push({src: 'aircon:' + a.ip, name: a.name || 'エアコン', icon: '❄️'}));
+  ((dash.switchbot?.rooms) || []).forEach(r => list.push({src: 'sensor:' + r.name, name: r.name, icon: '🌡'}));
+  ((dash.devices) || []).filter(d => (d.sensors || []).some(s => s.key === 'te')).forEach(d => list.push({src: 'sensor:' + d.name, name: d.name + '（Remo）', icon: '🌡'}));
+  ((dash.switchbot?.locks) || []).forEach(l => list.push({src: 'lock:' + l.id, name: l.name, icon: '🔐'}));
+  ((dash.tv) || []).forEach(t => t.ip && list.push({src: 'tv:' + t.ip, name: t.name || 'テレビ', icon: '📺'}));
+  if (dash.battery) list.push({src: 'battery', name: '蓄電池', icon: '🔋'});
+  if (dash.solar) list.push({src: 'solar', name: '太陽光', icon: '☀️'});
+  return list.filter(x => !have.has(x.src));
+}
+function drawTray() {
+  const u = unplaced();
+  $('trayList').innerHTML = u.length
+    ? '<p style="margin-top:6px">まだ置いていないもの（ドラッグして間取りへ）:</p><div class="chips">' + u.map((x, i) => `<span class="c" data-i="${i}">${esc(x.icon)} ${esc(x.name)}</span>`).join('') + '</div>'
+    : '<p style="margin-top:6px">測れるものは全部置いてあります。プラグミニや温湿度計を増やすと、ここに出てきます。</p>';
+  $('trayList').querySelectorAll('.c').forEach(el => el.addEventListener('pointerdown', e => {
+    const x = u[+el.dataset.i];
+    e.preventDefault();
+    const gh = document.createElement('div');
+    gh.className = 'ghost'; gh.textContent = x.icon + ' ' + x.name; document.body.appendChild(gh);
+    const mv = ev => { gh.style.left = ev.clientX + 'px'; gh.style.top = ev.clientY + 'px'; };
+    mv(e);
+    const up = ev => {
+      removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); gh.remove();
+      const p = toFloor(ev.clientX, ev.clientY + 30);
+      if (!p || ev.type === 'pointercancel') return;
+      house.devices.push({id: 'd' + Date.now().toString(36), name: x.name.replace(/のプラグミニ$/, ''), icon: x.icon, src: x.src, ...p});
+      save(); render();
+    };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }));
+}
+
+// 吹き出しのタップ / ドラッグ
+$('floors').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.dev .b'); if (!b) return;
+  const el = b.parentElement, id = el.dataset.id;
+  if (!editing) { openSheet(id); return; }
+  e.preventDefault();
+  const d = house.devices.find(d => d.id === id);
+  const ar = el.getBoundingClientRect();   // 足元（床の点）
+  const offX = ar.left - e.clientX, offY = ar.top - e.clientY;
+  const sx = e.clientX, sy = e.clientY;
+  let moved = false;
+  dragging = true;
+  b.setPointerCapture?.(e.pointerId);
+  const host = el.offsetParent.getBoundingClientRect();
+  const mv = ev => {
+    if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+    moved = true; el.classList.add('drag');
+    el.style.left = (ev.clientX + offX - host.left) + 'px';
+    el.style.top = (ev.clientY + offY - host.top) + 'px';
+  };
+  const up = ev => {
+    b.removeEventListener('pointermove', mv); b.removeEventListener('pointerup', up); b.removeEventListener('pointercancel', up);
+    dragging = false;
+    if (!moved) { openSheet(id); return; }
+    const p = ev.type !== 'pointercancel' && toFloor(ev.clientX + offX, ev.clientY + offY);
+    if (p) { Object.assign(d, p); save(); }
+    render();
+  };
+  b.addEventListener('pointermove', mv); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+});
+
+$('editBtn').onclick = () => {
+  editing = !editing;
+  $('editBtn').classList.toggle('on', editing);
+  $('editBtn').textContent = editing ? '✓ 配置おわり' : '✎ 機器の配置';
+  if (editing && planning) $('planBtn').click();
+  document.body.classList.toggle('edit', editing);
+  $('tray').hidden = !editing;
+  render();
+};
+if (document.referrer && new URL(document.referrer).origin === location.origin) $('back').href = document.referrer;
+addEventListener('resize', () => { clearTimeout(window._rt); window._rt = setTimeout(render, 150); });
+
+/* ---------------- 間取りを作る ---------------- */
+let planning = false, pf = null, sel = null, undo = [];
+const snap4 = v => Math.round(v * 4) / 4;
+const pfloor = () => house.floors.find(f => f.id === pf) || house.floors[0];
+function snapshot() { undo.push(JSON.stringify({floors: house.floors, devices: house.devices})); if (undo.length > 50) undo.shift(); }
+function overlaps(a, b) { return a !== b && a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01; }
+
+function drawPlan() {
+  const f = pfloor(); if (!f) return;
+  pf = f.id;
+  const bar = $('planBar');
+  bar.innerHTML = house.floors.map(x => `<button class="btn${x.id === pf ? ' on' : ''}" data-f="${esc(x.id)}">${esc(x.name)}</button>`).join('') +
+    '<button class="btn" data-a="addFloor">＋ 階</button><span class="sp"></span>' +
+    '<button class="btn" data-a="add">＋ 部屋</button><button class="btn" data-a="addOut">＋ 屋外</button>' +
+    `<button class="btn" data-a="undo"${undo.length ? '' : ' disabled'}>↶ 元に戻す</button><button class="btn on" data-a="done">✓ おわり</button>`;
+  const rs = f.rooms;
+  const x0 = Math.floor(Math.min(0, ...rs.map(r => r.x)) - 1.5), y0 = Math.floor(Math.min(0, ...rs.map(r => r.y)) - 1.5);
+  const x1 = Math.ceil(Math.max(10, ...rs.map(r => r.x + r.w)) + 1.5), y1 = Math.ceil(Math.max(7, ...rs.map(r => r.y + r.h)) + 1.5);
+  const svg = $('planSvg');
+  svg.setAttribute('viewBox', `${x0} ${y0} ${x1 - x0} ${y1 - y0}`);
+  let g = '';
+  for (let x = x0; x <= x1; x++) g += `<line class="gl${x % 5 ? '' : ' m'}" x1="${x}" y1="${y0}" x2="${x}" y2="${y1}"/>`;
+  for (let y = y0; y <= y1; y++) g += `<line class="gl${y % 5 ? '' : ' m'}" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>`;
+  const order = [...rs].sort((a, b) => (a.kind === 'outdoor' ? 0 : 1) - (b.kind === 'outdoor' ? 0 : 1));
+  for (const r of order) {
+    const bad = r.kind !== 'outdoor' && rs.some(o => o.kind !== 'outdoor' && overlaps(r, o));
+    g += `<rect class="rm ${r.kind || ''}${r === sel ? ' sel' : ''}${bad ? ' bad' : ''}" data-r="${esc(r.id)}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`;
+    const fs = Math.max(0.22, Math.min(0.42, r.w / 6, r.h / 3));
+    g += `<text x="${r.x + r.w / 2}" y="${r.y + r.h / 2 - fs * 0.6}" font-size="${fs}" font-weight="700">${esc(r.name)}</text>`;
+    g += `<text class="sz" x="${r.x + r.w / 2}" y="${r.y + r.h / 2 + fs * 0.7}" font-size="${fs * 0.75}">${r.w}×${r.h}m・約${Math.round(r.w * r.h / 1.62 * 10) / 10}畳</text>`;
+  }
+  for (const d of house.devices.filter(d => d.floor === pf)) g += `<circle class="dv" cx="${d.x}" cy="${d.y}" r="0.12"/>`;
+  if (sel && rs.includes(sel)) for (const [cx, cy, k] of [[sel.x, sel.y, 'nw'], [sel.x + sel.w, sel.y, 'ne'], [sel.x, sel.y + sel.h, 'sw'], [sel.x + sel.w, sel.y + sel.h, 'se']])
+    g += `<circle class="hd" data-h="${k}" cx="${cx}" cy="${cy}" r="0.28"/>`;
+  svg.innerHTML = g;
+  const ed = $('planEdit');
+  if (sel && rs.includes(sel)) {
+    if (!ed.contains(document.activeElement)) ed.innerHTML = `<b>選んだ部屋:</b><input id="rmName" value="${esc(sel.name)}" maxlength="20" style="width:10em" aria-label="部屋の名前">
+      <select id="rmKind"><option value="">部屋</option><option value="hall"${sel.kind === 'hall' ? ' selected' : ''}>廊下・収納など</option><option value="outdoor"${sel.kind === 'outdoor' ? ' selected' : ''}>屋外</option></select>
+      <button class="btn" id="rmDup">複製</button><button class="btn" id="rmDel">削除</button>`;
+    $('rmName').onchange = () => { snapshot(); sel.name = $('rmName').value.trim() || sel.name; changed(); };
+    $('rmKind').onchange = () => { snapshot(); const k = $('rmKind').value; if (k) sel.kind = k; else delete sel.kind; changed(); };
+    $('rmDup').onclick = () => { snapshot(); const c = {...sel, id: 'r' + Date.now().toString(36), name: sel.name + '2', x: sel.x + sel.w}; f.rooms.push(c); sel = c; ed.innerHTML = ''; changed(); };
+    $('rmDel').onclick = () => { if (!confirm(`「${sel.name}」を消しますか？（中の機器は残ります）`)) return; snapshot(); f.rooms = f.rooms.filter(r => r !== sel); sel = null; changed(); };
+  } else ed.innerHTML = '<span style="color:var(--mute)">部屋をタップすると名前・種類の変更や削除ができます。</span>';
+}
+function changed() { save(); drawPlan(); render(); }
+
+$('planBar').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const f = pfloor();
+  if (b.dataset.f) { pf = b.dataset.f; sel = null; $('planEdit').innerHTML = ''; drawPlan(); return; }
+  const a = b.dataset.a;
+  if (a === 'done') { $('planBtn').click(); return; }
+  if (a === 'undo') {
+    const u = undo.pop(); if (!u) return;
+    Object.assign(house, JSON.parse(u)); sel = null; $('planEdit').innerHTML = ''; changed(); return;
+  }
+  if (a === 'addFloor') {
+    const n = house.floors.length + 1;
+    snapshot();
+    house.floors.push({id: n + 'F', name: n + '階', rooms: [{id: 'r' + Date.now().toString(36), name: '新しい部屋', x: 0, y: 0, w: 3, h: 3}]});
+    pf = n + 'F'; sel = null; $('floors').innerHTML = ''; changed(); return;
+  }
+  if (a === 'add' || a === 'addOut') {
+    snapshot();
+    const right = Math.max(0, ...f.rooms.filter(r => r.kind !== 'outdoor').map(r => r.x + r.w));
+    const r = {id: 'r' + Date.now().toString(36), name: a === 'add' ? '新しい部屋' : '屋外', x: snap4(right), y: 0, w: a === 'add' ? 3 : 2, h: 3};
+    if (a === 'addOut') r.kind = 'outdoor';
+    f.rooms.push(r); sel = r; $('planEdit').innerHTML = ''; changed();
+  }
+});
+
+$('planSvg').addEventListener('pointerdown', e => {
+  const svg = $('planSvg'), f = pfloor();
+  const m = svg.getScreenCTM().inverse();
+  const pt = ev => { const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m); return [p.x, p.y]; };
+  const [sx, sy] = pt(e);
+  const h = e.target.dataset.h, rid = e.target.dataset.r;
+  if (!h && !rid) { sel = null; $('planEdit').innerHTML = ''; drawPlan(); return; }
+  e.preventDefault();
+  if (rid && sel?.id !== rid) { sel = f.rooms.find(r => r.id === rid); $('planEdit').innerHTML = ''; }
+  const r = sel, o = {...r};
+  const carried = h ? [] : house.devices.filter(d => d.floor === f.id && inRoom(o, d)).map(d => [d, d.x, d.y]);
+  let moved = false;
+  svg.setPointerCapture(e.pointerId);
+  drawPlan();
+  const mv = ev => {
+    const [x, y] = pt(ev), dx = x - sx, dy = y - sy;
+    if (!moved && Math.hypot(dx, dy) < 0.12) return;
+    if (!moved) { snapshot(); moved = true; }
+    if (!h) {
+      r.x = snap4(o.x + dx); r.y = snap4(o.y + dy);
+      for (const [d, px, py] of carried) { d.x = Math.round((px + r.x - o.x) * 100) / 100; d.y = Math.round((py + r.y - o.y) * 100) / 100; }
+    } else {
+      let L = o.x, T = o.y, R = o.x + o.w, B = o.y + o.h;
+      if (h.includes('w')) L = Math.min(snap4(o.x + dx), R - 0.5); else R = Math.max(snap4(R + dx), L + 0.5);
+      if (h.includes('n')) T = Math.min(snap4(o.y + dy), B - 0.5); else B = Math.max(snap4(B + dy), T + 0.5);
+      Object.assign(r, {x: L, y: T, w: Math.round((R - L) * 100) / 100, h: Math.round((B - T) * 100) / 100});
+    }
+    drawPlan();
+  };
+  const up = () => {
+    svg.removeEventListener('pointermove', mv); svg.removeEventListener('pointerup', up); svg.removeEventListener('pointercancel', up);
+    if (moved) changed();
+  };
+  svg.addEventListener('pointermove', mv); svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+});
+
+$('planBtn').onclick = () => {
+  planning = !planning;
+  $('planBtn').classList.toggle('on', planning);
+  $('planBtn').textContent = planning ? '✓ 間取りおわり' : '📐 間取りを作る';
+  $('plan').hidden = !planning;
+  if (planning) { if (editing) $('editBtn').click(); undo = []; sel = null; $('planEdit').innerHTML = ''; drawPlan(); }
+};
+
+async function tick() {
+  if (dragging) return;
+  try { await loadLive(); } catch (e) { $('err').hidden = false; $('err').textContent = e.message; }
+  render();
+}
+(async () => {
+  try { await loadHouse(); } catch (e) { $('err').hidden = false; $('err').textContent = '間取りの設定（house.json）を読めません: ' + e.message; return; }
+  await tick();
+  setInterval(tick, 15000);
+})();
+</script>
+</body>
+</html>

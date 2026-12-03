@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1219">
+<title>おうち操作</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#17202b;--mute:#5d6b7c;--line:#dde3ea;--ok:#2fb98a;--warn:#ff7a59;--accent:#2a8f86}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1219;--card:#151c26;--ink:#e8edf3;--mute:#8794a6;--line:#243042;--accent:#4fd1c5}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;
+  padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));-webkit-user-select:none;user-select:none}
+h1{font-size:20px;margin:4px 0 14px;display:flex;justify-content:space-between;align-items:baseline}
+h1 small{font-size:13px;color:var(--mute);font-weight:400}
+.door{background:var(--card);border-radius:18px;padding:16px 18px;display:flex;gap:14px;align-items:center;margin-bottom:14px;border-left:8px solid var(--line)}
+.door.locked{border-left-color:var(--ok)}.door.open{border-left-color:var(--warn)}
+.door .i{font-size:40px}.door b{font-size:20px;display:block}.door span{color:var(--mute);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+button.b{appearance:none;border:2px solid transparent;background:var(--card);color:var(--ink);border-radius:18px;padding:18px 12px;
+  min-height:120px;font:inherit;font-size:16px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  position:relative;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button.b .i{font-size:38px;line-height:1}
+button.b small{font-size:12px;color:var(--mute);font-weight:400}
+button.b.focus{border-color:var(--accent)}
+button.b:active{transform:scale(.98)}
+button.b[disabled]{opacity:.45}
+button.b .fill{position:absolute;left:0;bottom:0;height:6px;width:0;background:var(--warn)}
+button.b.busy::after{content:"";position:absolute;inset:0;background:rgba(127,127,127,.15)}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+.ov.show{display:flex}
+.box{background:var(--card);border-radius:22px;padding:24px 20px;max-width:360px;width:100%;text-align:center}
+.box .i{font-size:56px}.box .t{font-size:22px;font-weight:700;margin:10px 0 6px}.box .x{color:var(--mute);line-height:1.6}
+.pin{font-size:30px;letter-spacing:10px;height:44px;margin:12px 0;font-variant-numeric:tabular-nums}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:6px}
+.pad button,.btn{appearance:none;border:0;border-radius:14px;background:var(--bg);color:var(--ink);font:inherit;font-size:22px;padding:14px 0;cursor:pointer}
+.btn{font-size:16px;padding:12px 18px;margin-top:16px;width:100%}
+.btn.go{background:var(--warn);color:#fff;font-weight:700}
+.err{color:var(--warn);min-height:1.4em;font-size:14px}
+.note{color:var(--mute);font-size:12px;margin-top:18px;line-height:1.6}
+</style>
+</head>
+<body>
+<h1>おうち操作 <small id="upd"></small></h1>
+<div class="door" id="door"><div class="i">🚪</div><div><b id="doorT">玄関：読み込み中…</b><span id="doorS"></span></div></div>
+<div class="grid" id="grid"></div>
+<div class="note" id="note">ボタンを押すとすぐ動きます。🔓 解錠は長押しして暗証番号を入れたときだけ動きます。</div>
+
+<div class="ov" id="ov"><div class="box" id="box"></div></div>
+
+<script>
+let P = null, busy = false;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function load(){
+  try{
+    const r = await fetch("/api/panel", {cache:"no-store"});
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.error||r.status);
+    P = j; draw();
+  }catch(e){ $("#doorT").textContent = "つながりません"; $("#doorS").textContent = e.message; }
+}
+function draw(){
+  const d = P.door;
+  const el = $("#door");
+  el.className = "door " + (d ? (d.locked ? "locked" : "open") : "");
+  $("#doorT").textContent = d ? "玄関：" + d.text : "玄関：状態不明";
+  $("#doorS").textContent = d && d.at ? "確認 " + d.at.slice(11,16) : "";
+  $("#upd").textContent = new Date().toTimeString().slice(0,5);
+  if(busy) return;
+  const focus = decodeURIComponent(location.hash.slice(1));
+  $("#grid").innerHTML = P.buttons.map(b => `
+    <button class="b${b.id===focus?' focus':''}" data-id="${esc(b.id)}" ${b.usable?'':'disabled'}>
+      <span class="i">${b.icon}</span>${esc(b.label)}
+      <small>${b.need_pin ? (b.usable ? "長押し＋暗証番号" : (P.pin_set ? "家のWi-Fiからだけ" : "暗証番号が未設定")) : ""}</small>
+      ${b.need_pin?'<span class="fill"></span>':''}
+    </button>`).join("");
+  document.querySelectorAll("button.b").forEach(bind);
+}
+function bind(el){
+  const b = P.buttons.find(x => x.id === el.dataset.id);
+  if(!b.need_pin){ el.onclick = () => run(b, null, el); return; }
+  let t0 = 0, raf = 0, done = false;
+  const fill = el.querySelector(".fill");
+  const start = e => { e.preventDefault(); if(el.disabled) return; done=false; t0 = performance.now(); tick(); };
+  const tick = () => {
+    const p = Math.min(1, (performance.now()-t0)/1200);
+    fill.style.width = (p*100)+"%";
+    if(p>=1){ done=true; fill.style.width="0"; askPin(b, el); return; }
+    raf = requestAnimationFrame(tick);
+  };
+  const stop = () => { cancelAnimationFrame(raf); if(!done) fill.style.width="0"; };
+  el.addEventListener("pointerdown", start);
+  ["pointerup","pointerleave","pointercancel"].forEach(ev => el.addEventListener(ev, stop));
+  el.addEventListener("contextmenu", e => e.preventDefault());
+}
+function askPin(b, el){
+  let pin = "";
+  const box = $("#box");
+  box.innerHTML = `<div class="i">🔓</div><div class="t">${esc(b.label)}</div><div class="x">暗証番号を入れてください</div>
+    <div class="pin" id="pin"></div><div class="err" id="err"></div>
+    <div class="pad">${[1,2,3,4,5,6,7,8,9,"✕",0,"⌫"].map(k=>`<button data-k="${k}">${k}</button>`).join("")}</div>
+    <button class="btn go" id="go">解錠する</button>`;
+  $("#ov").classList.add("show");
+  const show = () => $("#pin").textContent = "●".repeat(pin.length);
+  box.querySelectorAll(".pad button").forEach(x => x.onclick = () => {
+    const k = x.dataset.k;
+    if(k==="✕") return closeOv();
+    if(k==="⌫") pin = pin.slice(0,-1); else if(pin.length<8) pin += k;
+    show();
+  });
+  $("#go").onclick = () => { if(pin.length<4){ $("#err").textContent="4けた以上"; return; } run(b, pin, el); };
+}
+function closeOv(){ $("#ov").classList.remove("show"); }
+async function run(b, pin, el){
+  if(busy) return;
+  busy = true; el.classList.add("busy");
+  const box = $("#box");
+  box.innerHTML = `<div class="i">${b.icon}</div><div class="t">${esc(b.label)}</div><div class="x">動かしています…</div>`;
+  $("#ov").classList.add("show");
+  try{
+    const r = await fetch("/api/panel/run", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({id:b.id, pin})});
+    const j = await r.json();
+    if(!r.ok) throw new Error(j.error||r.status);
+    const res = j.result || {};
+    box.innerHTML = `<div class="i">${res.ok ? b.icon : "⚠️"}</div><div class="t">${esc(res.title)}</div>
+      <div class="x">${esc(res.text)}</div>${res.door && !(res.text||"").includes(res.door) ? `<div class="x" style="margin-top:8px">🚪 ${esc(res.door)}</div>`:""}
+      <button class="btn" onclick="closeOv()">閉じる</button>`;
+    if(j.panel){ P = j.panel; }
+  }catch(e){
+    box.innerHTML = `<div class="i">⚠️</div><div class="t">できませんでした</div><div class="x">${esc(e.message)}</div><button class="btn" onclick="closeOv()">閉じる</button>`;
+  }finally{
+    busy = false; el.classList.remove("busy"); draw();
+  }
+}
+$("#ov").addEventListener("click", e => { if(e.target.id==="ov" && !busy) closeOv(); });
+load(); setInterval(() => { if(!busy && !$("#ov").classList.contains("show")) load(); }, 10000);
+</script>
+</body>
+</html>

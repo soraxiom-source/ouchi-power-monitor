@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1219">
+<title>今月の電気代</title>
+<style>
+/* 検針日で区切った今月分の電気代（iPhone・iPad・Mac 共通）。/api/bill を読む */
+:root{
+  color-scheme: dark;
+  --bg:#0d1219; --panel:#161d28; --panel2:#1d2633; --line:#28344a; --ink:#e9eef4; --mute:#8a97a9;
+  --day:#f4b544; --night:#8f9bff; --sell:#c99bff; --ok:#5ed49c; --warn:#ff7a59; --grid:#6aa8ff;
+  --num:"SF Pro Rounded","SF Pro Display",-apple-system,"Helvetica Neue",sans-serif;
+}
+@media (prefers-color-scheme: light){
+  :root{ color-scheme: light; --bg:#f2f3f6; --panel:#fff; --panel2:#f2f4f8; --line:#dfe3ea; --ink:#121821; --mute:#687385;
+    --day:#d68a00; --night:#5a64d8; --sell:#8a4fd8; --ok:#16a067; --warn:#e2512b; --grid:#2f6fd8; }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;-webkit-tap-highlight-color:transparent}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+.wrap{max-width:980px;margin:0 auto;display:grid;gap:12px;
+  padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.back{font:700 16px -apple-system,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px;text-decoration:none}
+h1{font-size:20px;margin:0;font-weight:800}
+.top .meta{margin-left:auto;font-size:12px;color:var(--mute)}
+.card{background:var(--panel);border-radius:20px;padding:16px;min-width:0}
+h2{font-size:15px;margin:0 0 10px;color:var(--mute);font-weight:600;letter-spacing:.04em}
+.seg{display:flex;background:var(--panel2);border-radius:12px;padding:3px;gap:2px}
+.seg button{flex:1;font:600 14px -apple-system,sans-serif;color:var(--mute);background:transparent;border:0;border-radius:9px;padding:8px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;align-items:end}
+.hero .k{font-size:13px;color:var(--mute)}
+.hero .v{font-size:clamp(40px,10vw,60px);font-weight:700;line-height:1.05}
+.hero .v small{font-size:.4em;color:var(--mute);margin-left:2px}
+.hero .v2{font-size:clamp(28px,7vw,40px);font-weight:700;line-height:1.1;color:var(--mute)}
+.hero .v2 b{color:var(--ink)}
+.hero .s{font-size:12px;color:var(--mute);margin-top:2px}
+.bar{height:8px;border-radius:99px;background:var(--panel2);overflow:hidden;margin-top:12px}
+.bar i{display:block;height:100%;background:var(--grid);border-radius:99px}
+.prog{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
+.quota{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.q{background:var(--panel2);border-radius:16px;padding:14px}
+.q .t{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.q .n{font-weight:700}
+.q .n small{font-size:12px;color:var(--mute);font-weight:500;margin-left:4px}
+.q .left{font-size:30px;font-weight:700;line-height:1.1;margin-top:6px}
+.q .left small{font-size:13px;color:var(--mute);margin-left:3px;font-weight:600}
+.q .gauge{height:12px;border-radius:99px;background:var(--bg);overflow:hidden;margin-top:8px;position:relative}
+.q .gauge i{position:absolute;left:0;top:0;bottom:0;border-radius:99px}
+.q .gauge b{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.5}
+.q .s{font-size:12px;color:var(--mute);margin-top:6px;line-height:1.5}
+.q.over .left{color:var(--warn)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:500;color:var(--mute);font-size:12px;text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+td{padding:10px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+td.r,th.r{text-align:right;white-space:nowrap}
+td .sub{display:block;font-size:11px;color:var(--mute);margin-top:2px}
+tr.tot td{font-weight:800;font-size:16px;border-bottom:0}
+tr.tax td{color:var(--mute);font-size:12px;border-bottom:0;padding-top:0}
+.neg{color:var(--ok)}
+.grid2{display:grid;gap:12px}
+@media (min-width:820px){ .grid2{grid-template-columns:1.3fr 1fr;align-items:start} }
+.kv{display:grid;grid-template-columns:1fr auto;gap:8px 12px;font-size:14px}
+.kv .k{color:var(--mute)}
+.kv .v{text-align:right;font-weight:600}
+.note{font-size:12px;color:var(--mute);line-height:1.7;margin:8px 0 0}
+.warnbox{border:1px solid color-mix(in srgb,var(--warn) 60%,transparent);color:var(--ink);background:color-mix(in srgb,var(--warn) 10%,transparent);border-radius:14px;padding:10px 12px;font-size:13px;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="back" id="back" href="/">‹ 戻る</a>
+    <h1>電気代</h1>
+    <span class="meta" id="meta"></span>
+  </header>
+  <div class="seg" id="which"><button data-w="current" aria-pressed="true">今の期間</button><button data-w="prev" aria-pressed="false">前の期間</button></div>
+
+  <section class="card">
+    <div class="hero">
+      <div><div class="k" id="hK">ここまで</div><div class="v num" id="hNow">--</div><div class="s" id="hNowS"></div></div>
+      <div><div class="k">この期間の見込み</div><div class="v2 num" id="hProj">--</div><div class="s" id="hProjS"></div></div>
+    </div>
+    <div class="bar"><i id="pBar" style="width:0"></i></div>
+    <div class="prog"><span id="pFrom"></span><span id="pMid"></span><span id="pTo"></span></div>
+    <div class="warnbox" id="cover" hidden style="margin-top:12px"></div>
+  </section>
+
+  <section class="card" id="quotaCard" hidden>
+    <h2>基本料金に含まれる電気の残り</h2>
+    <div class="quota" id="quota"></div>
+  </section>
+
+  <div class="grid2" id="detail">
+    <section class="card">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><h2 style="margin:0">明細</h2>
+        <div class="seg" id="mode" style="margin-left:auto;min-width:200px"><button data-m="so_far" aria-pressed="true">ここまで</button><button data-m="projected" aria-pressed="false">見込み</button></div></div>
+      <table><thead><tr><th>料金項目</th><th class="r">対象電力量</th><th class="r">内訳金額</th></tr></thead><tbody id="items"></tbody></table>
+    </section>
+    <div style="display:grid;gap:12px">
+      <section class="card">
+        <h2>ご使用量</h2>
+        <div class="kv" id="use"></div>
+      </section>
+      <section class="card">
+        <h2>売電（電気代とは別に振り込まれる分）</h2>
+        <div class="kv" id="sell"></div>
+      </section>
+    </div>
+  </div>
+  <p class="note" id="notes"></p>
+</div>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const yen = v => Math.round(v).toLocaleString('ja-JP');
+const yen2 = v => (v < 0 ? '-' : '') + Math.abs(v).toLocaleString('ja-JP', {minimumFractionDigits:2, maximumFractionDigits:2});
+const kwh = v => (+v).toLocaleString('ja-JP', {maximumFractionDigits:1});
+const md = s => { const d = new Date(s + 'T00:00:00'); return `${d.getMonth()+1}/${d.getDate()}`; };
+$('back').addEventListener('click', e => { if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1){ e.preventDefault(); history.back(); } });
+
+let which = 'current', mode = 'so_far', B = null;
+async function load(){
+  try { B = await (await fetch('/api/bill?which=' + which, {cache:'no-store'})).json(); if (B.error) throw new Error(B.error); render(); }
+  catch(e){ $('hNow').textContent = '--'; $('hNowS').textContent = '読み込めませんでした: ' + e.message; }
+}
+function render(){
+  const b = B, cur = which === 'current', p = b.projected, s = b.so_far;
+  $('meta').textContent = `${b.plan}・${md(b.start)}〜${md(b.end)}`;
+  $('hK').textContent = cur ? `ここまで（${md(b.start)}〜今日）` : `${md(b.start)}〜${md(b.end)} の記録分`;
+  $('hNow').innerHTML = `${yen(s.total)}<small>円</small>`;
+  $('hNowS').textContent = `${kwh(s.kwh)} kWh 使用`;
+  $('hProj').innerHTML = p ? `約 <b>${yen(p.total)}</b> 円` : '<span style="font-size:15px">1日分記録がたまると出ます</span>';
+  $('hProjS').textContent = p ? `${kwh(p.kwh)} kWh の見込み・次回検針 ${md(b.meter_next)}` : '';
+  const frac = Math.min(1, b.days_elapsed / b.days_total);
+  $('pBar').style.width = (frac * 100) + '%';
+  $('pFrom').textContent = md(b.start); $('pTo').textContent = md(b.end);
+  $('pMid').textContent = cur ? `${b.days_total}日のうち ${Math.ceil(b.days_elapsed)}日目` : `${b.days_total}日間`;
+  const none = !b.hours_covered;
+  $('detail').hidden = none; $('hProj').parentNode.hidden = none;
+  if (none){
+    $('hNow').innerHTML = '--'; $('hNowS').textContent = 'この期間は記録がありません';
+    $('quotaCard').hidden = true; $('cover').hidden = false;
+    $('cover').textContent = `${md(b.start)}〜${md(b.end)} は、まだこの仕組みで記録していなかった期間です。この期間の電気代は四国電力の明細で確認してください。`;
+    return;
+  }
+  const miss = b.hours_elapsed - b.hours_covered;
+  $('cover').hidden = miss < 6;
+  if (miss >= 6) $('cover').innerHTML = `この期間のうち <b>${Math.round(miss / 24 * 10) / 10}日分</b> は記録がありません（記録は ${b.data_from ? md(b.data_from.slice(0,10)) + ' ' + b.data_from.slice(11,16) : '—'} から）。「ここまで」は記録がある分だけで、「見込み」は記録がある日のペースで期間全体を計算しています。${cur ? `次の期間（${md(b.meter_next)}〜）からは全部そろいます。` : ''}`;
+  // 定額内の残り（でんかeプラン）
+  const day = s.items.find(i => i.name.includes('平日昼間')), night = s.items.find(i => i.name.includes('夜間・休日'));
+  $('quotaCard').hidden = !(day && night);
+  if (day && night){
+    const days = Math.max(1, b.hours_covered / 24), remainDays = Math.max(0, b.days_total - b.days_elapsed);
+    const q = (it, label, col, hint) => {
+      const used = it.kwh, incl = it.incl, left = incl - used, over = left < 0;
+      const pace = used / days, at = pace > 0 && !over ? Math.ceil(left / pace) : null;
+      const projUsed = p ? (p.items.find(i => i.name === it.name) || {}).kwh : null;
+      let s2;
+      if (over) s2 = `含まれる ${incl}kWh を <b>${kwh(-left)} kWh</b> 超えました。超えた分は 1kWh ${it.price}円（約 ${yen(-left * it.price)} 円）。`;
+      else if (!cur) s2 = `${incl}kWh のうち ${kwh(used)}kWh 使いました。`;
+      else if (projUsed != null && projUsed > incl) s2 = `このペース（1日 ${kwh(pace)}kWh）だと期間全体で約 ${kwh(projUsed)}kWh になり、<b>${kwh(projUsed - incl)} kWh 超えそう</b>です（超えた分は 1kWh ${it.price}円）。`;
+      else if (at != null && at <= remainDays) s2 = `このペース（1日 ${kwh(pace)}kWh）だと、あと <b>${at}日</b>ほどで使い切り、そのあとは 1kWh ${it.price}円かかります。`;
+      else s2 = `このペース（1日 ${kwh(pace)}kWh）なら、期間の終わりまで基本料金の中に収まりそうです${projUsed != null ? `（見込み ${kwh(projUsed)}kWh）` : ''}。`;
+      const pct = Math.min(100, used / incl * 100), ppct = projUsed != null ? Math.min(100, projUsed / incl * 100) : null;
+      return `<div class="q${over ? ' over' : ''}">
+        <div class="t"><span class="n">${label}<small>${hint}</small></span><span class="num" style="font-size:13px;color:var(--mute)">${kwh(used)} / ${incl} kWh</span></div>
+        <div class="left num">${over ? '超過 ' + kwh(-left) : '残り ' + kwh(left)}<small>kWh</small></div>
+        <div class="gauge"><i style="width:${pct}%;background:${over ? 'var(--warn)' : col}"></i>${ppct != null && cur ? `<b style="left:calc(${ppct}% - 1px)" title="見込み"></b>` : ''}</div>
+        <div class="s">${s2}</div></div>`;
+    };
+    $('quota').innerHTML = q(day, '平日昼間', 'var(--day)', '平日 9〜23時') + q(night, '夜間・休日', 'var(--night)', '23〜9時・土日祝');
+  }
+  renderItems();
+  const u = s.items.filter(i => i.kwh != null && (i.name.includes('昼間') || i.name.includes('夜間')));
+  $('use').innerHTML = `<span class="k">使用量合計</span><span class="v num">${kwh(s.kwh)} kWh</span>` +
+    u.map(i => `<span class="k">${i.name.includes('昼間') ? '昼間（平日 9〜23時）' : '休日・夜間'}</span><span class="v num">${kwh(i.kwh)} kWh</span>`).join('') +
+    (p ? `<span class="k">期間全体の見込み</span><span class="v num">${kwh(p.kwh)} kWh</span>` : '');
+  const sl = b.sell;
+  $('sell').innerHTML = `<span class="k">売った電気</span><span class="v num">${kwh(sl.kwh)} kWh</span><span class="k">単価</span><span class="v num">${sl.price} 円</span>
+    <span class="k">${cur ? 'ここまで' : '金額'}</span><span class="v num">${yen(sl.yen)} 円</span>` + (sl.projected_yen != null && cur ? `<span class="k">期間の見込み</span><span class="v num">約 ${yen(sl.projected_yen)} 円</span>` : '');
+  const st = b.settings;
+  $('notes').textContent = `四国電力の明細と同じ考え方の目安です。燃料費調整単価 ${st.fuel_adj}円・再エネ賦課金 ${st.renewable}円（設定の値）で計算しています。国の負担軽減措置や、よんでんポイントの利用分は入っていません。検針日は設定画面で変えられます。`;
+}
+function renderItems(){
+  const it = (mode === 'projected' && B.projected) ? B.projected : B.so_far;
+  $('items').innerHTML = it.items.map(i => `<tr><td>${esc(i.name)}${i.incl != null ? `<span class="sub">${i.incl}kWh までは基本料金に含む${i.kwh > i.incl ? `・超えた ${kwh(i.kwh - i.incl)}kWh × ${i.price}円` : ''}</span>` : ''}${i.price != null && i.incl == null ? `<span class="sub">${i.price}円/kWh</span>` : ''}</td>
+    <td class="r num">${i.kwh != null ? kwh(i.kwh) + ' kWh' : ''}</td><td class="r num${i.yen < 0 ? ' neg' : ''}">${yen2(i.yen)} 円</td></tr>`).join('') +
+    `<tr class="tot"><td>電気料金計（円未満切り捨て）</td><td></td><td class="r num">${yen(it.total)} 円</td></tr>
+     <tr class="tax"><td>10%消費税等相当額（再掲）</td><td></td><td class="r num">(${yen(it.tax)} 円)</td></tr>`;
+}
+$('which').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; which = b.dataset.w;
+  for (const x of $('which').querySelectorAll('button')) x.setAttribute('aria-pressed', x === b); load(); });
+$('mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !B) return; if (b.dataset.m === 'projected' && !B.projected) return; mode = b.dataset.m;
+  for (const x of $('mode').querySelectorAll('button')) x.setAttribute('aria-pressed', x === b); renderItems(); });
+load(); setInterval(() => { if (which === 'current') load(); }, 60000);
+})();
+</script>
+<!-- patch_refresh_20261112: 右下の更新ボタン -->
+<button id="rfBtn" aria-label="最新に更新" title="最新に更新" onclick="this.classList.add('spin');setTimeout(function(){location.reload()},250)"
+ style="position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:90;width:42px;height:42px;border-radius:50%;border:1px solid rgba(127,127,127,.35);background:rgba(127,127,127,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:inherit;font:600 20px -apple-system,sans-serif;line-height:1;cursor:pointer;opacity:.75;display:flex;align-items:center;justify-content:center;padding:0">↻</button>
+<style>#rfBtn:hover{opacity:1}#rfBtn.spin{animation:rfspin .6s linear infinite}@keyframes rfspin{to{transform:rotate(360deg)}}@media print{#rfBtn{display:none}}</style>
+</body>
+</html>

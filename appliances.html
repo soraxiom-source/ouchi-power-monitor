@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1219">
+<title>家電の見分け</title>
+<style>
+/* 家電を電気の波形で見分ける（/api/appliances）。一覧で家電名を教えると（/api/appliances/tag）似た動きに同じ名前が付く */
+:root{
+  color-scheme: dark;
+  --bg:#0d1219; --panel:#161d28; --panel2:#1d2633; --line:#28344a; --ink:#e9eef4; --mute:#8a97a9;
+  --home:#f1e3c8; --ac:#5ec8d4; --base:#7d8799; --ev:#f4b544; --other:#3b4659; --warn:#f4b544; --ok:#5ed49c;
+  --c0:#f4b544; --c1:#ff7a8a; --c2:#6aa8ff; --c3:#5ed49c; --c4:#c99bff; --c5:#ff9d5c;
+  --num:"SF Pro Rounded","SF Pro Display",-apple-system,"Helvetica Neue",sans-serif;
+}
+@media (prefers-color-scheme: light){
+  :root{ color-scheme: light; --bg:#f2f3f6; --panel:#fff; --panel2:#f2f4f8; --line:#dfe3ea; --ink:#121821; --mute:#687385;
+    --home:#3b2f22; --ac:#1592a0; --base:#8a93a3; --ev:#d68a00; --other:#d5dae3; --warn:#b87400; --ok:#16a067;
+    --c0:#d68a00; --c1:#d6405a; --c2:#2f6fd8; --c3:#16a067; --c4:#8a4fd8; --c5:#d8641e; }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;-webkit-tap-highlight-color:transparent}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+.wrap{max-width:1100px;margin:0 auto;display:grid;gap:12px;
+  padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.top{display:flex;align-items:center;gap:10px}
+.back{font:700 16px -apple-system,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px;text-decoration:none}
+h1{font-size:20px;margin:0;font-weight:800}
+.card{background:var(--panel);border-radius:20px;padding:16px;min-width:0}
+h2{font-size:15px;margin:0 0 10px;color:var(--mute);font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nav{display:flex;align-items:center;gap:8px}
+.nav button{font:700 16px -apple-system,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:10px;width:38px;height:34px;cursor:pointer}
+.nav button:disabled{opacity:.3;cursor:default}
+.lbl{font-size:15px;font-weight:700;min-width:120px;text-align:center}
+.seg{display:flex;background:var(--panel2);border-radius:12px;padding:3px;gap:2px;margin-left:auto}
+.seg button{font:600 14px -apple-system,sans-serif;color:var(--mute);background:transparent;border:0;border-radius:9px;padding:7px 14px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.big{display:flex;align-items:baseline;gap:8px;margin:12px 0 8px}
+.big .v{font-size:clamp(30px,7vw,42px);font-weight:700}
+.big small{color:var(--mute);font-size:14px}
+.stack{display:flex;height:16px;border-radius:99px;overflow:hidden;background:var(--panel2)}
+.stack i{display:block;height:100%}
+.parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:4px 16px;margin-top:10px;font-size:13px}
+.parts div{display:flex;align-items:center;gap:7px}
+.parts .sw{width:10px;height:10px;border-radius:3px;flex:none}
+.parts .r{margin-left:auto;color:var(--mute);white-space:nowrap}
+.parts b{color:var(--ink);font-weight:700}
+.learn{display:flex;gap:16px;flex-wrap:wrap;align-items:baseline}
+.learn .v{font-size:26px;font-weight:700}
+.learn .v small{font-size:12px;color:var(--mute);margin-left:2px;font-weight:500}
+.learn .k{font-size:12px;color:var(--mute)}
+.chart{position:relative;margin-top:4px;touch-action:pan-y}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{font:11px -apple-system,sans-serif;fill:var(--mute)}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;font-weight:600;border-radius:8px;padding:4px 8px;white-space:nowrap;transform:translateX(-50%);line-height:1.5}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--mute);margin-top:6px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:12px;height:8px;border-radius:3px;display:inline-block}
+.sum{width:100%;border-collapse:collapse;font-size:14px}
+.sum td{padding:7px 4px;border-bottom:1px solid var(--line)}
+.sum td.r{text-align:right;white-space:nowrap}
+.sum .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+.badge{font-size:10.5px;font-weight:600;border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap;vertical-align:middle}
+.b-tag{background:color-mix(in srgb,var(--ok) 22%,transparent);color:var(--ok)}
+.b-learn{background:color-mix(in srgb,var(--c2) 22%,transparent);color:var(--c2)}
+.b-guess{border:1px solid var(--line);color:var(--mute)}
+.list{display:grid;gap:8px}
+.ev{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;background:var(--panel2);border-radius:14px;padding:10px 12px;align-items:center}
+.ev.cur{outline:2px solid var(--ink)}
+.ev .spark{grid-row:span 2;width:120px;height:44px}
+.ev .spark svg{width:100%;height:100%;display:block}
+.ev .t{font-size:13px;color:var(--mute);line-height:1.5}
+.ev .t b{color:var(--ink);font-size:15px}
+.ev .n{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ev .n .nm{font-size:14px;font-weight:700}
+.ev button.ok{font:600 13px -apple-system,sans-serif;color:var(--bg);background:var(--ok);border:0;border-radius:9px;padding:6px 10px;cursor:pointer}
+.ev button.ok:disabled{opacity:.5}
+.ev select{font:600 14px -apple-system,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:5px 6px;max-width:100%}
+@media (max-width:520px){.ev .spark{width:96px;height:40px}}
+.flt{display:flex;gap:6px;margin-left:auto}
+.flt button{font:600 12px -apple-system,sans-serif;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:99px;padding:5px 10px;cursor:pointer}
+.flt button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.note{font-size:12px;color:var(--mute);line-height:1.7;margin:6px 0 0}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;max-width:520px}
+.cal .h{font-size:11px;color:var(--mute);text-align:center;padding:2px 0}
+.cal button{font:600 15px var(--num);font-variant-numeric:tabular-nums;color:var(--ink);background:var(--panel2);border:1px solid transparent;border-radius:10px;padding:9px 0;cursor:pointer;position:relative}
+.cal button.we{color:var(--mute);cursor:default;background:transparent}
+.cal button.on{background:var(--ok);color:var(--bg)}
+.cal button.today{border-color:var(--ink)}
+.cal button:disabled{opacity:.25}
+.err{color:var(--warn);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a class="back" href="/">‹ 戻る</a><h1>家電の見分け</h1><a class="back" href="/plugs" style="margin-left:auto">🔌 プラグミニのグラフ ›</a></div>
+  <section class="card">
+    <div class="ctl">
+      <div class="nav"><button id="prev" aria-label="前へ">‹</button><span class="lbl" id="lbl">…</span><button id="next" aria-label="次へ">›</button></div>
+      <div class="seg" id="seg"><button data-d="1" aria-pressed="true">1日</button><button data-d="7" aria-pressed="false">7日</button></div>
+    </div>
+    <div class="big"><span class="v num" id="tot">–</span><small>kWh 家で使った電気</small></div>
+    <div class="stack" id="stack"></div>
+    <div class="parts" id="parts"></div>
+    <div class="err" id="err" hidden></div>
+  </section>
+  <section class="card">   <!-- いま動いていそうな家電（/api/appliances/now、15 秒ごと） -->
+    <h2>いま動いていそうな家電<span class="note" id="nowT" style="margin:0 0 0 auto"></span></h2>
+    <div class="list" id="now"></div>
+    <p class="note" id="nowSum"></p>
+    <div class="n" style="margin-top:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="note" style="margin:0">いま使い始めた家電を教える：</span><select id="noteSel" aria-label="いま使い始めた家電"></select><button class="ok" id="noteBtn" style="font:600 13px -apple-system,sans-serif;color:var(--bg);background:var(--ok);border:0;border-radius:9px;padding:6px 10px;cursor:pointer">使い始めた</button><span class="note" id="noteMsg" style="margin:0"></span></div>
+  </section>
+  <section class="card">
+    <h2>学習の状況</h2>
+    <div class="learn" id="learn"></div>
+    <p class="note" id="res"></p>
+  </section>
+  <section class="card">   <!-- 誰かが休みで家にいる日（/api/homedays） -->
+    <h2>休みの日カレンダー<span class="nav" style="margin-left:auto"><button id="calPrev" aria-label="前の月">‹</button><span class="lbl" id="calLbl" style="min-width:90px"></span><button id="calNext" aria-label="次の月">›</button></span></h2>
+    <div class="cal" id="cal"></div>
+    <p class="note">平日に誰か1人でも休みだった日・休む予定の日をタップしてください（もう一度で外れます）。平日の9〜18時は「留守」として見分けていますが、印を付けた日は土日と同じく「家に人がいる日」として見分けます。</p>
+  </section>
+  <section class="card">
+    <h2>消費の動きと、見つかった家電</h2>
+    <div class="chart" id="chart"><svg viewBox="0 0 700 300"></svg><div class="tip" hidden></div></div>
+    <div class="legend" id="legend"></div>
+  </section>
+  <section class="card">
+    <h2>家電ごとのまとめ</h2>
+    <table class="sum" id="sum"></table>
+  </section>
+  <section class="card">
+    <h2>動きの一覧<span class="flt" id="flt"><button data-f="todo" aria-pressed="true">まだ教えていない</button><button data-f="all" aria-pressed="false">すべて</button></span></h2>
+    <p class="note" style="margin:0 0 10px">それぞれの動きが何の家電か選んでください。教えるほど、似た動きに自動で名前が付くようになります。家電ではなさそうなもの（測りのぶれなど）は「家電ではない」にすると、集計から外れます。</p>
+    <div class="list" id="list"></div>
+  </section>
+  <p class="note">家で使っている電気（約10秒ごと、それより前は1分ごとの記録）からエアコン（実測）を引き、急に増えてしばらくして同じくらい減った段差を家電1回分として拾っています。教えた名前は、消費の大きさ・続いた時間・時刻・動き方（入り切りをくり返すか等）が近い動きに付きます。教えた答えがまだ無いものは、よくある家電からの推測です。350W より小さい家電や、同時に重なった動きは見分けにくく「その他」に入ります。電気代は 1kWh = <span id="price">31</span>円の目安です（太陽光・蓄電池でまかなった分も含みます）。</p>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const fmt = (v, k = 1) => v == null ? '–' : (+v).toLocaleString('ja-JP', {minimumFractionDigits: k, maximumFractionDigits: k});
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const hm = t => { const d = new Date(t * 1000); return d.getHours() + ':' + pad(d.getMinutes()); };
+const md = t => { const d = new Date(t * 1000); return (d.getMonth() + 1) + '/' + d.getDate(); };
+const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const dur = m => m < 1 ? Math.round(m * 60) + '秒' : m < 60 ? fmt(m, m < 10 ? 1 : 0) + '分' : Math.floor(m / 60) + '時間' + (Math.round(m % 60) ? Math.round(m % 60) + '分' : '');
+const PART_C = {aircon: 'var(--ac)', base: 'var(--base)', events: 'var(--ev)', other: 'var(--other)'};
+const PRESET = ['食洗機', '洗濯乾燥機（洗濯）', '洗濯乾燥機（乾燥）', 'エコキュート', '寝室のエアコン', 'スチーム式加湿器', '電子レンジ', 'ドライヤー', '電気ケトル', 'コーヒーメーカー', 'IH', '炊飯器', '掃除機', 'トースター'];
+const NOISE = '家電ではない';
+const BADGE = {tag: '<span class="badge b-tag">教えた</span>', learn: c => `<span class="badge b-learn">学習 ${Math.round(c * 100)}%</span>`, guess: '<span class="badge b-guess">推測</span>'};
+let day = today(), days = 1, R = null, filter = 'todo', curEv = null;
+try { const v = JSON.parse(localStorage.getItem('appl_view')); if (v && (v.days === 1 || v.days === 7)) days = v.days; if (v && v.filter) filter = v.filter; } catch (e) {}
+const saveView = () => { try { localStorage.setItem('appl_view', JSON.stringify({days, filter})); } catch (e) {} };
+
+async function load() {
+  $('lbl').textContent = label();
+  $('next').disabled = iso(day) >= iso(today());
+  document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.d === days)));
+  document.querySelectorAll('#flt button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === filter)));
+  try {
+    const r = await fetch(`/api/appliances?date=${iso(day)}&days=${days}`, {cache: 'no-store'}).then(r => r.json());
+    if (r.error) throw new Error(r.error);
+    R = r; $('err').hidden = true; render();
+  } catch (e) { $('err').hidden = false; $('err').textContent = '読み込めません: ' + e.message; }
+}
+function label() {
+  const f = d => `${d.getMonth() + 1}/${d.getDate()}`;
+  return days === 1 ? `${f(day)}（${'日月火水木金土'[day.getDay()]}）${iso(day) === iso(today()) ? '・今日' : ''}` : `${f(addDays(day, -days + 1))}〜${f(day)}`;
+}
+const badge = x => x.source === 'learn' ? BADGE.learn(x.conf || 0) : BADGE[x.source] || '';
+
+function render() {
+  const r = R;
+  $('price').textContent = r.price;
+  $('tot').textContent = fmt(r.home_kwh);
+  const sum = r.parts.reduce((s, p) => s + p.kwh, 0) || 1;
+  $('stack').innerHTML = r.parts.map(p => `<i style="width:${p.kwh / sum * 100}%;background:${PART_C[p.key]}" title="${esc(p.name)}"></i>`).join('');
+  $('parts').innerHTML = r.parts.map(p => `<div><i class="sw" style="background:${PART_C[p.key]}"></i>${esc(p.name)}<span class="r"><b class="num">${fmt(p.kwh)}</b> kWh・${Math.round(p.kwh / sum * 100)}%</span></div>`).join('');
+  const L = r.learn || {};
+  $('learn').innerHTML = `<div><div class="k">教えた動き</div><div class="v num">${L.tags || 0}<small>件</small></div></div>`
+    + `<div><div class="k">当たり率（教えた答えを隠して当てたとき）</div><div class="v num">${L.rate == null ? '–' : Math.round(L.rate * 100)}<small>%${L.tried ? `（${L.hit}/${L.tried}）` : ''}</small></div></div>`;
+  const evs = r.events.filter(e => !e.noise);
+  $('res').textContent = (r.fast_samples ? `この期間は約10秒ごとの細かい記録が ${r.fast_samples.toLocaleString()} 件あります。` : 'この期間は1分ごとの記録だけです（10秒ごとの記録は 11/12 夜から）。')
+    + ` 見つかった動き ${evs.length} 件のうち、教えた ${evs.filter(e => e.source === 'tag').length} 件・学習で名前が付いた ${evs.filter(e => e.source === 'learn').length} 件。`;
+  const colorOf = {}; r.groups.slice(0, 6).forEach((g, i) => colorOf[g.name] = `var(--c${i})`);
+  $('sum').innerHTML = r.groups.length ? r.groups.map(g => `<tr><td><i class="sw" style="background:${colorOf[g.name] || 'var(--base)'}"></i>${esc(g.name)}${badge(g)}<div class="note" style="margin:2px 0 0">約${fmt(g.power_w, 0)}W・平均${dur(g.avg_min)}・${g.count}回</div></td>`
+    + `<td class="r num"><b>${fmt(g.kwh, 2)}</b> kWh<br><span class="note">${g.yen.toLocaleString()}円</span></td></tr>`).join('') : '<tr><td class="note">見つかりませんでした</td></tr>';
+  draw(colorOf);
+  renderList(colorOf);
+}
+
+function spark(e, color) {
+  const p = e.snip || []; if (p.length < 2) return '';
+  const a = p[0][0], b = p[p.length - 1][0], mx = Math.max(100, ...p.map(q => q[1]));
+  const x = t => (t - a) / Math.max(1, b - a) * 120, y = w => 42 - w / mx * 38;
+  return `<svg viewBox="0 0 120 44" preserveAspectRatio="none"><rect x="${x(e.start)}" y="0" width="${Math.max(1, x(e.end) - x(e.start))}" height="44" fill="${color}" opacity=".18"/>`
+    + `<polyline points="${p.map(q => x(q[0]).toFixed(1) + ',' + y(q[1]).toFixed(1)).join(' ')}" fill="none" stroke="var(--home)" stroke-width="1.4" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+function renderList(colorOf) {
+  const r = R, names = [...new Set([...r.names, ...PRESET])].filter(n => n !== NOISE);
+  const evs = r.events.filter(e => filter === 'all' || e.source !== 'tag').slice().reverse();
+  $('list').innerHTML = evs.length ? evs.map(e => {
+    const i = r.events.indexOf(e);
+    const opts = `<option value="">${e.source === 'tag' ? '答えを変える…' : 'これは何？'}</option>` + names.map(n => `<option>${esc(n)}</option>`).join('')
+      + `<option>${NOISE}</option><option value="__new">新しい名前を入力…</option>` + (e.source === 'tag' ? '<option value="__clear">教えた答えを消す</option>' : '');
+    return `<div class="ev${curEv === i ? ' cur' : ''}" data-i="${i}">
+      <div class="spark">${spark(e, colorOf[e.name] || 'var(--base)')}</div>
+      <div class="t">${r.days > 1 ? md(e.start) + ' ' : ''}<b class="num">${hm(e.start)}〜${hm(e.end)}</b>（${dur(e.min)}）・約<b class="num">${fmt(e.power_w, 0)}</b>W・${fmt(e.kwh, 2)}kWh${e.kind === 'c' ? '・入り切り' : e.kind === 'w' ? '・何回か入る' : e.kind === 'l' ? '・長く続く' : ''}</div>
+      <div class="n"><span class="nm">${esc(e.name)}</span>${badge(e)}${e.source !== 'tag' ? `<button class="ok" data-i="${i}">合ってる</button>` : ''}<select data-i="${i}" aria-label="何の家電か">${opts}</select></div>
+    </div>`;
+  }).join('') : `<div class="note">${filter === 'todo' ? 'この期間の動きは全部教えてあります。' : 'この期間は見つかりませんでした。'}</div>`;
+}
+
+const nameOpts = (cur, tagged) => {
+  const names = [...new Set([...(R ? R.names : []), ...PRESET])].filter(n => n !== NOISE);
+  return `<option value="">${tagged ? '答えを変える…' : 'これは何？'}</option>` + names.map(n => `<option>${esc(n)}</option>`).join('')
+    + `<option>${NOISE}</option><option value="__new">新しい名前を入力…</option>` + (tagged ? '<option value="__clear">教えた答えを消す</option>' : '');
+};
+const plain = n => String(n).replace(/？$/, '');   // 推測の「？」を外した名前で教える
+async function tagEvent(ev, name) {
+  try {
+    const r = await fetch('/api/appliances/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({event: ev, name})}).then(r => r.json());
+    if (r.error) throw new Error(r.error);
+    load(); loadNow();
+  } catch (err) { alert('保存できません: ' + err.message); }
+}
+async function tag(i, name) {
+  const e = R.events[i];
+  const ev = {start: e.start, end: e.end, power_w: e.power_w, min: e.min, kind: e.kind};
+  try {
+    const r = await fetch('/api/appliances/tag', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({event: ev, name})}).then(r => r.json());
+    if (r.error) throw new Error(r.error);
+    load();
+  } catch (err) { alert('保存できません: ' + err.message); }
+}
+
+function draw(colorOf) {
+  const r = R, svg = $('chart').querySelector('svg'), tip = $('chart').querySelector('.tip');
+  const W = $('chart').clientWidth < 600 ? 400 : 700, L = 40, Rr = 8, T = 10, H = 190, lane = 13;
+  const top6 = r.groups.slice(0, 6).map(g => g.name), idx = {}; top6.forEach((n, i) => idx[n] = i);
+  const LB = T + H + 26, Hh = LB + top6.length * lane + 8;
+  svg.setAttribute('viewBox', `0 0 ${W} ${Hh}`);
+  const t0 = r.t0, t1 = t0 + r.days * 86400, x = t => L + (t - t0) / (t1 - t0) * (W - L - Rr);
+  const mx = Math.max(500, ...r.chart.map(p => p[1]));
+  const st = [250, 500, 1000, 1500, 2000, 2500, 5000].find(v => v * 4 >= mx) || 5000, top = st * 4, y = w => T + H - Math.max(0, w) / top * H;
+  let s = '';
+  for (let k = 0; k <= 4; k++) { const v = st * k; s += `<line x1="${L}" x2="${W - Rr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v >= 1000 ? fmt(v / 1000, v % 1000 ? 1 : 0) + 'k' : v}</text>`; }
+  r.events.forEach(e => { const i = idx[e.name]; if (i == null || e.noise) return;
+    s += `<rect x="${x(e.start)}" y="${T}" width="${Math.max(1, x(e.end) - x(e.start))}" height="${H}" fill="var(--c${i})" opacity=".13"/>`; });
+  const path = k => { let d = '', pen = false, prev = null;
+    r.chart.forEach(p => { if (prev != null && p[0] - prev > 600) pen = false; d += `${pen ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[k]).toFixed(1)}`; pen = true; prev = p[0]; }); return d; };
+  if (r.chart.length) { s += `<path d="${path(2)}" fill="none" stroke="var(--ac)" stroke-width="1.5" opacity=".9"/><path d="${path(1)}" fill="none" stroke="var(--home)" stroke-width="1.5"/>`; }
+  const xt = r.days === 1 ? (W < 600 ? 6 : 3) * 3600 : 86400;
+  for (let t = t0; t <= t1; t += xt) { const d = new Date(t * 1000); s += `<text x="${x(t)}" y="${T + H + 18}" text-anchor="middle">${r.days === 1 ? d.getHours() + '時' : (d.getMonth() + 1) + '/' + d.getDate()}</text>`; }
+  r.events.forEach((e, k) => { const i = idx[e.name]; if (i == null || e.noise) return;
+    s += `<rect x="${x(e.start)}" y="${LB + i * lane}" width="${Math.max(3, x(e.end) - x(e.start))}" height="${lane - 3}" rx="2" fill="var(--c${i})"/>`; });
+  s += `<line class="cur" y1="${T}" y2="${Hh - 6}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/><rect class="hit" x="${L}" y="0" width="${W - L - Rr}" height="${Hh}" fill="transparent"/>`;
+  svg.innerHTML = s;
+  $('legend').innerHTML = `<span><i style="background:var(--home)"></i>家で使った電気</span><span><i style="background:var(--ac)"></i>エアコン</span>`
+    + top6.map((n, i) => `<span><i style="background:var(--c${i})"></i>${esc(n)}</span>`).join('');
+  const cur = svg.querySelector('.cur');
+  const show = ev => {
+    const bx = svg.getBoundingClientRect(), sx = (ev.clientX - bx.left) / bx.width * W, t = t0 + (sx - L) / (W - L - Rr) * (t1 - t0);
+    let best = null; for (const p of r.chart) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+    if (!best || Math.abs(best[0] - t) > 900) { tip.hidden = true; cur.setAttribute('visibility', 'hidden'); return; }
+    const on = r.events.filter(e => !e.noise && e.start <= t && t < e.end).map(e => `${esc(e.name)}（${hm(e.start)}〜${hm(e.end)}・約${e.power_w}W）`);
+    tip.innerHTML = `${r.days > 1 ? md(best[0]) + ' ' : ''}${hm(best[0])}　家 ${fmt(best[1], 0)}W・エアコン ${fmt(best[2], 0)}W` + on.map(o => '<br>' + o).join('');
+    cur.setAttribute('x1', x(best[0])); cur.setAttribute('x2', x(best[0])); cur.setAttribute('visibility', 'visible');
+    tip.style.left = Math.max(120, Math.min(bx.width - 120, x(best[0]) / W * bx.width)) + 'px'; tip.hidden = false;
+  };
+  const hit = svg.querySelector('.hit');
+  hit.addEventListener('pointermove', show); hit.addEventListener('pointerdown', show);
+  hit.addEventListener('pointerleave', () => { tip.hidden = true; cur.setAttribute('visibility', 'hidden'); });
+}
+
+async function loadNow() {
+  try {
+    const r = await fetch('/api/appliances/now', {cache: 'no-store'}).then(r => r.json());
+    if (r.error) throw new Error(r.error);
+    const ago = m => m < 1 ? 'いま' : dur(m) + '前';
+    $('nowT').textContent = hm(r.time) + ' 時点';
+    NOW = r.items;
+    $('now').innerHTML = r.items.length ? r.items.map((i, k) => `<div class="ev" style="grid-template-columns:1fr auto">
+        <div class="n"><span class="nm">${esc(i.name)}</span>${badge(i)}</div>
+        <div class="t" style="text-align:right"><b class="num">${fmt(i.power_w, 0)}</b>W</div>
+        <div class="t" style="grid-column:1/-1">${i.source === 'plug' ? `プラグミニで実測${i.on === false ? '（電源オフ）' : ''}・今日 ${(+(i.today_kwh || 0)).toFixed(2)}kWh` : !i.event ? '常に自動運転' : `${hm(i.since)}から（${dur(i.min)}）`}${i.cycle ? '・入り切りをくり返している' : ''}</div>
+        <div class="n" style="grid-column:1/-1">${i.source === 'plug' ? '<span class="note" style="margin:0">SwitchBot プラグミニで測っています（推測ではありません）</span>' : !i.event ? '<span class="note" style="margin:0">説明できない分を、いつもついている加湿器とみなしています</span>' : i.source === 'tag' ? '<span class="note" style="margin:0">教えてあります</span>' : `<button class="ok" data-k="${k}">合ってる</button>`}${!i.event ? '' : `<select data-k="${k}" aria-label="違うときは正しい家電を選ぶ">${nameOpts(i.name, i.source === 'tag').replace('これは何？', '違う → 正しくは…')}</select>`}</div></div>`).join('')
+      : '<div class="note">いま、大きな家電は動いていないようです。</div>';
+    $('nowSum').textContent = `家 ${fmt(r.home_w, 0)}W ＝ 1階のエアコン ${fmt(r.aircon_w, 0)}W ＋ いつもの分 約${fmt(r.base_w, 0)}W ＋ 上の家電`
+      + (r.rest_w > 50 ? ` ＋ 分からない分 約${fmt(r.rest_w, 0)}W` : '');
+  } catch (e) { $('now').innerHTML = `<div class="note">読み込めません: ${esc(e.message)}</div>`; $('nowSum').textContent = ''; }
+}
+let calM = new Date(), homeDays = new Set();
+async function loadCal() {
+  try { const r = await fetch('/api/homedays', {cache: 'no-store'}).then(r => r.json()); homeDays = new Set(r.days || []); } catch (e) {}
+  drawCal();
+}
+function drawCal() {
+  const y = calM.getFullYear(), m = calM.getMonth(), first = new Date(y, m, 1), n = new Date(y, m + 1, 0).getDate();
+  $('calLbl').textContent = `${y}年${m + 1}月`;
+  let h = '日月火水木金土'.split('').map(w => `<div class="h">${w}</div>`).join('') + '<div></div>'.repeat(first.getDay());
+  for (let d = 1; d <= n; d++) {
+    const dd = new Date(y, m, d), k = iso(dd), we = dd.getDay() === 0 || dd.getDay() === 6;
+    h += `<button data-d="${k}" class="${we ? 'we' : ''}${homeDays.has(k) ? ' on' : ''}${k === iso(today()) ? ' today' : ''}"${we ? ' disabled title="土日は家にいる日として見分けます"' : ''}>${d}</button>`;
+  }
+  $('cal').innerHTML = h;
+}
+$('cal').addEventListener('click', async e => {
+  const b = e.target.closest('button[data-d]'); if (!b || b.disabled) return;
+  const d = b.dataset.d, on = !homeDays.has(d);
+  b.classList.toggle('on', on);
+  try {
+    const r = await fetch('/api/homedays', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({date: d, on})}).then(r => r.json());
+    if (r.error) throw new Error(r.error);
+    homeDays = new Set(r.days); drawCal(); load();
+  } catch (err) { alert('保存できません: ' + err.message); drawCal(); }
+});
+$('calPrev').addEventListener('click', () => { calM = new Date(calM.getFullYear(), calM.getMonth() - 1, 1); drawCal(); });
+$('calNext').addEventListener('click', () => { calM = new Date(calM.getFullYear(), calM.getMonth() + 1, 1); drawCal(); });
+loadCal();
+
+let NOW = [];
+function fillNoteSel() { const names = [...new Set([...(R ? R.names : []), ...PRESET])].filter(n => n !== NOISE);
+  $('noteSel').innerHTML = names.map(n => `<option>${esc(n)}</option>`).join('') + '<option value="__new">新しい名前を入力…</option>'; }
+fillNoteSel();
+$('noteBtn').addEventListener('click', async () => {
+  let v = $('noteSel').value; if (v === '__new') { v = prompt('家電の名前'); if (!v) return; }
+  try {
+    const r = await fetch('/api/appliances/note', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: v})}).then(r => r.json());
+    if (r.error) throw new Error(r.error);
+    const d = new Date(); $('noteMsg').textContent = `${d.getHours()}:${pad(d.getMinutes())} に「${v}」を記録しました。動きが終わると、その名前が付きます。`;
+  } catch (e) { alert('保存できません: ' + e.message); }
+});
+$('now').addEventListener('click', e => { const b = e.target.closest('button.ok'); if (!b) return; const i = NOW[+b.dataset.k]; b.disabled = true; tagEvent(i.event, plain(i.name)); });
+$('now').addEventListener('change', e => {
+  const s = e.target.closest('select'); if (!s || !s.value) return;
+  let v = s.value; if (v === '__new') { v = prompt('家電の名前'); if (!v) { s.value = ''; return; } }
+  tagEvent(NOW[+s.dataset.k].event, v === '__clear' ? '' : v);
+});
+loadNow(); setInterval(() => { if (!document.hidden && !(document.activeElement && document.activeElement.closest('#now select'))) loadNow(); }, 15000);
+
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('button.ok'); if (!b) return;
+  const i = +b.dataset.i; curEv = i; tag(i, plain(R.events[i].name));
+});
+$('list').addEventListener('change', e => {
+  const s = e.target.closest('select'); if (!s) return;
+  const i = +s.dataset.i; let v = s.value; curEv = i;
+  if (!v) return;
+  if (v === '__new') { v = prompt('家電の名前'); if (!v) { s.value = ''; return; } }
+  tag(i, v === '__clear' ? '' : v);
+});
+$('prev').addEventListener('click', () => { day = addDays(day, -days); load(); });
+$('next').addEventListener('click', () => { day = addDays(day, days); if (day > today()) day = today(); load(); });
+$('seg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; days = +b.dataset.d; saveView(); load(); });
+$('flt').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; filter = b.dataset.f; saveView();
+  document.querySelectorAll('#flt button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.f === filter))); if (R) render(); });
+load();
+setInterval(() => { if (!document.hidden && iso(day) === iso(today()) && !document.activeElement.closest('select')) load(); }, 5 * 60 * 1000);
+</script>
+<!-- patch_refresh_20261112: 右下の更新ボタン -->
+<button id="rfBtn" aria-label="最新に更新" title="最新に更新" onclick="this.classList.add('spin');setTimeout(function(){location.reload()},250)"
+ style="position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:90;width:42px;height:42px;border-radius:50%;border:1px solid rgba(127,127,127,.35);background:rgba(127,127,127,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:inherit;font:600 20px -apple-system,sans-serif;line-height:1;cursor:pointer;opacity:.75;display:flex;align-items:center;justify-content:center;padding:0">↻</button>
+<style>#rfBtn:hover{opacity:1}#rfBtn.spin{animation:rfspin .6s linear infinite}@keyframes rfspin{to{transform:rotate(360deg)}}@media print{#rfBtn{display:none}}</style>
+</body>
+</html>

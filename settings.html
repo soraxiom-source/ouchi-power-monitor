@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1219">
+<title>設定</title>
+<style>
+/* 設定（iPhone・iPad・Mac 共通）。料金は /api/settings、天気の地域は /api/place */
+:root{
+  color-scheme: dark;
+  --bg:#0d1219; --panel:#161d28; --panel2:#1d2633; --line:#28344a; --ink:#e9eef4; --mute:#8a97a9;
+  --acc:#c99bff; --ok:#5ed49c; --warn:#ff7a59;
+}
+@media (prefers-color-scheme: light){
+  :root{ color-scheme: light; --bg:#f2f3f6; --panel:#fff; --panel2:#f2f4f8; --line:#dfe3ea; --ink:#121821; --mute:#687385; --acc:#8a4fd8; --ok:#16a067; --warn:#e2512b; }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;-webkit-tap-highlight-color:transparent}
+.wrap{max-width:760px;margin:0 auto;display:grid;gap:14px;
+  padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.top{display:flex;align-items:center;gap:10px}
+.back{font:700 16px -apple-system,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px;text-decoration:none}
+h1{font-size:20px;margin:0;font-weight:800}
+.card{background:var(--panel);border-radius:20px;padding:16px}
+h2{font-size:16px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+label{display:grid;gap:4px;font-size:12px;color:var(--mute)}
+input,select{font:16px -apple-system,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 10px;width:100%}
+.btn{font:700 15px -apple-system,sans-serif;border:0;border-radius:12px;padding:10px 18px;cursor:pointer;background:var(--acc);color:#fff}
+.btn.sub{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}
+.msg{font-size:13px;color:var(--mute)}
+.msg.ok{color:var(--ok)} .msg.ng{color:var(--warn)}
+.note{font-size:12px;color:var(--mute);line-height:1.6;margin:10px 0 0}
+.cur{font-size:22px;font-weight:800}
+.cur small{font-size:13px;color:var(--mute);font-weight:500;margin-left:6px}
+.results{display:grid;gap:6px;margin-top:10px}
+.results button{text-align:left;font:15px -apple-system,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
+.results button small{color:var(--mute);margin-left:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><a class="back" id="back" href="/">‹ 戻る</a><h1>設定</h1></header>
+
+  <section class="card">
+    <h2>天気の地域</h2>
+    <div class="cur" id="pCur">読み込み中…</div>
+    <p class="note">天気予報・気象警報・日の出と日の入りに使います。蓄電池の動きの予想（翌日の天気）もこの地域の予報で判断します。</p>
+    <div class="row"><input id="pQ" placeholder="市町村の名前（例：千代田、札幌）" enterkeyhint="search" style="flex:1;min-width:180px"><button class="btn sub" id="pGo">探す</button></div>
+    <div class="msg" id="pMsg"></div>
+    <div class="results" id="pRes"></div>
+  </section>
+
+  <section class="card">
+    <h2>検針日（電気代ページの「今月分」の区切り）</h2>
+    <div class="grid">
+      <label>前回の検針日<input id="mLast" type="date"></label>
+      <label>次回の検針日<input id="mNext" type="date"></label>
+    </div>
+    <div class="row"><button class="btn" id="mSave">保存</button><span class="msg" id="mMsg"></span></div>
+    <p class="note">四国電力の「よんでんコンシェルジュ」のご使用量に出ている「当月検針日」「次回検針日」を入れてください。検針日を過ぎると、次の期間に自動で進めます（日付は仮に1か月後にするので、ずれたら直してください）。</p>
+  </section>
+
+  <section class="card">
+    <h2>料金の設定</h2>
+    <div class="grid">
+      <label>買電のプラン（四国電力）<select id="tPlan"></select></label>
+      <label>契約容量（kVA / kW）<input id="tKva" type="number" step="1" min="1" inputmode="numeric"></label>
+      <label id="tDiscBox">でんかeプランの割引<select id="tDisc"><option value="0">なし</option><option value="5">IH割 / エコキュート割 5%</option><option value="10">でんか割（IH＋エコキュート）10%</option></select></label>
+      <label>燃料費調整単価（円/kWh）<input id="tFuel" type="number" step="0.01" inputmode="decimal"></label>
+      <label>再エネ賦課金（円/kWh）<input id="tRen" type="number" step="0.01" inputmode="decimal"></label>
+      <label>売電の単価<select id="tSell"></select></label>
+      <label id="tYearBox">売電は何年目？<input id="tYear" type="number" step="1" min="1" max="10" inputmode="numeric"></label>
+      <label id="tCustomBox">売電単価（円/kWh）<input id="tCustom" type="number" step="0.01" inputmode="decimal"></label>
+    </div>
+    <div class="row"><button class="btn" id="tSave">保存して計算し直す</button><span class="msg" id="tMsg"></span></div>
+    <p class="note">燃料費調整は毎月変わります。四国電力の「燃料費調整単価」のページで最新の値を確認して入れてください。Mac の画面の「詳細・料金の設定」と同じ設定です。</p>
+  </section>
+</div>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+$('back').addEventListener('click', e => { if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1){ e.preventDefault(); history.back(); } });
+
+/* 天気の地域 */
+async function loadPlace(){
+  try { const p = await (await fetch('/api/place', {cache:'no-store'})).json();
+    $('pCur').innerHTML = `${esc(p.name)}<small>${esc(p.pref || '')}・北緯${p.lat} 東経${p.lon}</small>`;
+  } catch(e){ $('pCur').textContent = '読み込めませんでした'; }
+}
+async function search(){
+  const q = $('pQ').value.trim(); if (!q) return;
+  $('pMsg').className = 'msg'; $('pMsg').textContent = '探しています…'; $('pRes').innerHTML = '';
+  try {
+    const r = await (await fetch('/api/place/search?q=' + encodeURIComponent(q), {cache:'no-store'})).json();
+    if (r.error) throw new Error(r.error);
+    $('pMsg').textContent = r.length ? '使う地域を選んでください' : '見つかりませんでした（市町村の名前で探してください）';
+    $('pRes').innerHTML = r.map((x, i) => `<button data-i="${i}">${esc(x.name)}<small>${esc(x.pref)}</small></button>`).join('');
+    $('pRes').querySelectorAll('button').forEach(b => b.onclick = async () => {
+      const x = r[+b.dataset.i]; $('pMsg').textContent = '保存中…';
+      try {
+        const s = await fetch('/api/place', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(x)});
+        if (!s.ok) throw new Error(await s.text());
+        $('pMsg').className = 'msg ok'; $('pMsg').textContent = `${x.name}にしました。天気は1分ほどで切り替わります。`; $('pRes').innerHTML = ''; loadPlace();
+      } catch(e){ $('pMsg').className = 'msg ng'; $('pMsg').textContent = '保存できませんでした: ' + e.message; }
+    });
+  } catch(e){ $('pMsg').className = 'msg ng'; $('pMsg').textContent = '探せませんでした: ' + e.message; }
+}
+$('pGo').onclick = search;
+$('pQ').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+
+/* 料金 */
+let cat = null;
+function vis(){
+  const by = (cat.sell_options.find(o => o.id === $('tSell').value) || {}).by_year;
+  $('tYearBox').hidden = !by; $('tCustomBox').hidden = $('tSell').value !== 'custom'; $('tDiscBox').hidden = $('tPlan').value !== 'denka_e';
+}
+async function loadTariff(){
+  try {
+    const d = await (await fetch('/api/dashboard', {cache:'no-store'})).json(), t = d.settings.tariff; cat = d.settings.catalog;
+    $('tPlan').innerHTML = cat.plans.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+    $('tSell').innerHTML = cat.sell_options.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+    $('tPlan').value = t.plan; $('tKva').value = t.contract_kva; $('tDisc').value = String(Math.round(t.denka_discount));
+    $('tFuel').value = t.fuel_adj; $('tRen').value = t.renewable; $('tSell').value = t.sell; $('tYear').value = t.sell_year; $('tCustom').value = t.sell_custom;
+    vis();
+  } catch(e){ $('tMsg').className = 'msg ng'; $('tMsg').textContent = '読み込めませんでした'; }
+}
+['tPlan', 'tSell'].forEach(id => $(id).addEventListener('change', vis));
+$('tSave').onclick = async () => {
+  const body = {plan: $('tPlan').value, contract_kva: $('tKva').value, denka_discount: $('tDisc').value, fuel_adj: $('tFuel').value,
+    renewable: $('tRen').value, sell: $('tSell').value, sell_year: $('tYear').value, sell_custom: $('tCustom').value};
+  $('tMsg').className = 'msg'; $('tMsg').textContent = '保存中…';
+  try {
+    const r = await fetch('/api/settings', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    if (!r.ok) throw new Error(await r.text());
+    $('tMsg').className = 'msg ok'; $('tMsg').textContent = '保存しました'; loadTariff();
+  } catch(e){ $('tMsg').className = 'msg ng'; $('tMsg').textContent = '保存できませんでした: ' + e.message; }
+};
+async function loadMeter(){ try { const m = await (await fetch('/api/bill/meter', {cache:'no-store'})).json(); $('mLast').value = m.last; $('mNext').value = m.next; } catch(e){} }
+$('mSave').onclick = async () => {
+  $('mMsg').className = 'msg'; $('mMsg').textContent = '保存中…';
+  try { const r = await fetch('/api/bill/meter', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({last: $('mLast').value, next: $('mNext').value})});
+    const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); $('mMsg').className = 'msg ok'; $('mMsg').textContent = '保存しました';
+  } catch(e){ $('mMsg').className = 'msg ng'; $('mMsg').textContent = '保存できませんでした: ' + e.message; }
+};
+loadPlace(); loadTariff(); loadMeter();
+})();
+</script>
+<!-- patch_bill_20261107 -->
+<!-- patch_refresh_20261112: 右下の更新ボタン -->
+<button id="rfBtn" aria-label="最新に更新" title="最新に更新" onclick="this.classList.add('spin');setTimeout(function(){location.reload()},250)"
+ style="position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:90;width:42px;height:42px;border-radius:50%;border:1px solid rgba(127,127,127,.35);background:rgba(127,127,127,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:inherit;font:600 20px -apple-system,sans-serif;line-height:1;cursor:pointer;opacity:.75;display:flex;align-items:center;justify-content:center;padding:0">↻</button>
+<style>#rfBtn:hover{opacity:1}#rfBtn.spin{animation:rfspin .6s linear infinite}@keyframes rfspin{to{transform:rotate(360deg)}}@media print{#rfBtn{display:none}}</style>
+</body>
+</html>

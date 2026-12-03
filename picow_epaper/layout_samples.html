@@ -1,0 +1,210 @@
+<title>電子ペーパー画面サンプル</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one column of three panel previews, each a scaled 250x128 e-paper render with a short note */
+:root {
+  --bg: #eef0ec;
+  --fg: #1d2420;
+  --muted: #5d6862;
+  --card: #ffffff;
+  --line: #d3d8d2;
+  --bezel: #2b302d;
+  --font-body: "Noto Sans JP", "Hiragino Sans", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #161a18; --fg: #e6ebe7; --muted: #9aa59e; --card: #202622; --line: #343c37; --bezel: #0b0d0c; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #161a18; --fg: #e6ebe7; --muted: #9aa59e; --card: #202622; --line: #343c37; --bezel: #0b0d0c; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); line-height: 1.6; }
+.wrap { max-width: 880px; margin: 0 auto; padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px; }
+h1 { font-size: 24px; margin: 0; text-wrap: balance; }
+.lead { color: var(--muted); margin: 6px 0 0; max-width: 62ch; }
+.sample { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: 20px; align-items: start; }
+@media (max-width: 720px) { .sample { grid-template-columns: minmax(0, 1fr); } }
+.device { background: var(--bezel); padding: 14px; border-radius: 6px; }
+canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; aspect-ratio: 250 / 128; max-width: 100%; }
+.tag { font-size: 12px; letter-spacing: .08em; color: var(--muted); }
+h2 { font-size: 18px; margin: 2px 0 8px; }
+ul { margin: 0; padding-left: 1.2em; color: var(--fg); font-size: 14px; }
+li + li { margin-top: 4px; }
+.note { font-size: 13px; color: var(--muted); max-width: 70ch; margin: 0; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>電子ペーパー画面サンプル</h1>
+    <p class="lead">2.13インチ 3色パネル（横 250 × 縦 128 ドット、黒・白・赤）に出す場合の見え方です。数字は 11/6 22:24 時点で Mac の電力モニター（/api/display）から取った実際の値です。</p>
+  </header>
+
+  <section class="sample">
+    <div class="device"><canvas id="a" width="250" height="128"></canvas></div>
+    <div>
+      <div class="tag">案 A</div>
+      <h2>いまの電力</h2>
+      <ul>
+        <li>家で使っている電力を大きく表示</li>
+        <li>右に 発電・蓄電池（残量と充放電）・買電/売電</li>
+        <li>下に今日の発電・買電・売電 kWh</li>
+        <li>買っているときと使いすぎのときだけ赤</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="sample">
+    <div class="device"><canvas id="b" width="250" height="128"></canvas></div>
+    <div>
+      <div class="tag">案 B</div>
+      <h2>24時間グラフ</h2>
+      <ul>
+        <li>上に 家・買電・蓄電池 の今の値</li>
+        <li>30分ごとの棒グラフ。買電は黒で上、売電は赤で下</li>
+        <li>昼の売電と夜の買電がひと目で分かる</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="sample">
+    <div class="device"><canvas id="c" width="250" height="128"></canvas></div>
+    <div>
+      <div class="tag">案 C</div>
+      <h2>今日のまとめ</h2>
+      <ul>
+        <li>今日の自給率を大きく表示</li>
+        <li>発電・消費・売電・買電を横棒で比べる</li>
+        <li>蓄電池の残量をメーターで</li>
+      </ul>
+    </div>
+  </section>
+
+  <p class="note">文字は Pico W に入っている 16 ドットの日本語フォントと同じ大きさで描いています。大きな数字は 16 ドットの字を 2〜3 倍に拡大したもので、実機でもこのギザギザ感になります。画面の書き換えは 1 回 15〜20 秒かかり、3色パネルは頻繁に書き換えると傷むので、更新は 5〜10 分に 1 回を想定しています。案を組み合わせる（例: A を基本に下だけ B の小さいグラフ）こともできます。</p>
+</div>
+
+<script>
+const W = 250, H = 128;
+const D = {
+  time: "11/6(金) 22:24", temp: 24.8,
+  grid: 98, home: 636, solar: 0, soc: 75, batt: -538,
+  genK: 23.7, buyK: 5.6, sellK: 17.8,
+  series: [1508,1584,1074,921,284,369,755,380,499,460,371,382,473,487,100,101,0,0,0,0,-3985,-3396,-4802,-5588,-5675,-6191,-1168,-1976,-2795,-1144,-790,-608,-609,5,109,95,59,124,95,100,100,96,100,99,100,100,100,101]
+};
+const useK = +(D.genK + D.buyK - D.sellK).toFixed(1);
+const selfRate = Math.round((1 - D.buyK / useK) * 100);
+
+function makeLayer() {
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d"); g.fillStyle = "#000"; g.strokeStyle = "#000"; return g;
+}
+// 16px text thresholded to 1 bit, optionally pixel-doubled like the device would
+function text(g, s, x, y, scale = 1, align = "left", px = 16) {
+  const t = document.createElement("canvas");
+  const tg = t.getContext("2d");
+  const font = `${px}px "Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif`;
+  tg.font = font;
+  const w = Math.ceil(tg.measureText(s).width) + 2;
+  t.width = w; t.height = px + 4;
+  tg.font = font; tg.textBaseline = "top"; tg.fillStyle = "#000"; tg.fillText(s, 1, 1);
+  const im = tg.getImageData(0, 0, w, px + 4);
+  for (let i = 3; i < im.data.length; i += 4) im.data[i] = im.data[i] > 110 ? 255 : 0;
+  tg.putImageData(im, 0, 0);
+  const dw = w * scale;
+  const dx = align === "right" ? x - dw : align === "center" ? x - dw / 2 : x;
+  g.imageSmoothingEnabled = false;
+  g.drawImage(t, Math.round(dx), y, dw, (px + 4) * scale);
+  return dw;
+}
+function rect(g, x, y, w, h) { g.fillRect(x, y, w, 1); g.fillRect(x, y + h - 1, w, 1); g.fillRect(x, y, 1, h); g.fillRect(x + w - 1, y, 1, h); }
+function hline(g, x, y, w) { g.fillRect(x, y, w, 1); }
+function dotted(g, x, y, w) { for (let i = 0; i < w; i += 2) g.fillRect(x + i, y, 1, 1); }
+function battery(g, x, y, w, h, soc) {
+  rect(g, x, y, w, h); g.fillRect(x + w, y + 3, 2, h - 6);
+  g.fillRect(x + 2, y + 2, Math.round((w - 4) * soc / 100), h - 4);
+}
+
+function compose(id, black, red) {
+  const out = document.getElementById(id).getContext("2d");
+  const im = out.createImageData(W, H);
+  const b = black.getImageData(0, 0, W, H).data, r = red.getImageData(0, 0, W, H).data;
+  for (let i = 0; i < W * H; i++) {
+    const k = i * 4; let c = [244, 243, 238];
+    if (b[k + 3] > 128) c = [24, 24, 24];
+    if (r[k + 3] > 128) c = [196, 30, 30];
+    im.data.set([...c, 255], k);
+  }
+  out.putImageData(im, 0, 0);
+}
+
+// 案 A
+(() => {
+  const k = makeLayer(), r = makeLayer();
+  text(k, D.time, 4, 1, 1, "left", 12);
+  text(k, `室温 ${D.temp}℃`, 246, 1, 1, "right", 12);
+  hline(k, 0, 16, W);
+  text(k, "家で使用中", 6, 20);
+  const wNum = text(k, String(D.home), 4, 38, 3, "left", 16);
+  text(k, "W", 8 + wNum, 62);
+  // right column
+  k.fillRect(150, 20, 1, 74);
+  text(k, `発電 ${D.solar}W`, 156, 20);
+  battery(k, 156, 42, 26, 13, D.soc);
+  text(k, `${D.soc}%`, 186, 39);
+  text(k, `放電${Math.abs(D.batt)}W`, 156, 56, 1, "left", 14);
+  text(r, `買電 ${D.grid}W`, 156, 75);
+  hline(k, 0, 96, W);
+  text(k, `今日  発電${D.genK}  買電${D.buyK}  売電${D.sellK}kWh`, 4, 104, 1, "left", 13);
+  compose("a", k, r);
+})();
+
+// 案 B
+(() => {
+  const k = makeLayer(), r = makeLayer();
+  text(k, `家${D.home}W`, 4, 1, 1, "left", 14);
+  text(r, `買電${D.grid}W`, 96, 1, 1, "left", 14);
+  battery(k, 178, 4, 20, 11, D.soc);
+  text(k, `${D.soc}%`, 246, 1, 1, "right", 14);
+  hline(k, 0, 19, W);
+  const max = Math.max(...D.series), min = Math.min(...D.series);
+  const top = 24, bottom = 112, zero = Math.round(top + (bottom - top) * max / (max - min));
+  const scale = (bottom - top) / (max - min);
+  const x0 = 10, bw = 5;
+  D.series.forEach((v, i) => {
+    const h = Math.max(v === 0 ? 0 : 1, Math.round(Math.abs(v) * scale));
+    const x = x0 + i * bw;
+    if (v > 0) k.fillRect(x, zero - h, bw - 1, h);
+    else if (v < 0) r.fillRect(x, zero + 1, bw - 1, h);
+  });
+  hline(k, x0 - 2, zero, D.series.length * bw + 2);
+  text(k, "買", 0, top - 2, 1, "left", 10);
+  text(r, "売", 0, bottom - 12, 1, "left", 10);
+  [0, 12, 24, 36, 48].forEach((i, n) => {
+    const x = x0 + i * bw; k.fillRect(x, bottom + 1, 1, 3);
+    text(k, ["24h前", "18h", "12h", "6h", "いま"][n], x, bottom + 3, 1, n === 0 ? "left" : n === 4 ? "right" : "center", 10);
+  });
+  compose("b", k, r);
+})();
+
+// 案 C
+(() => {
+  const k = makeLayer(), r = makeLayer();
+  text(k, "今日の自給率", 4, 2);
+  const n = text(r, String(selfRate), 4, 22, 3);
+  text(r, "%", 8 + n, 46);
+  text(k, `消費 ${useK}kWh`, 4, 82, 1, "left", 14);
+  battery(k, 4, 104, 34, 15, D.soc);
+  text(k, `${D.soc}% 放電中`, 44, 102, 1, "left", 14);
+  k.fillRect(118, 4, 1, 120);
+  const rows = [["発電", D.genK, k], ["消費", useK, k], ["売電", D.sellK, k], ["買電", D.buyK, r]];
+  const maxv = Math.max(...rows.map(x => x[1]));
+  rows.forEach(([lab, v, layer], i) => {
+    const y = 4 + i * 31;
+    text(layer, lab, 124, y, 1, "left", 13);
+    text(layer, v.toFixed(1), 246, y, 1, "right", 13);
+    const bw = Math.max(2, Math.round(118 * v / maxv));
+    if (lab === "売電") { rect(layer, 124, y + 18, bw, 8); dotted(layer, 125, y + 21, bw - 2); }
+    else layer.fillRect(124, y + 18, bw, 8);
+  });
+  compose("c", k, r);
+})();
+</script>

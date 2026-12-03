@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1219">
+<title>買電と売電</title>
+<style>
+/* 買電・売電のグラフ（/api/ipad・/api/ipad/history・/api/days・/api/bill） */
+:root{
+  color-scheme: dark;
+  --bg:#0d1219; --panel:#161d28; --panel2:#1d2633; --line:#28344a; --ink:#e9eef4; --mute:#8a97a9;
+  --sun:#f4b544; --sunfill:rgba(244,181,68,.28); --ok:#5ed49c;
+  --num:"SF Pro Rounded","SF Pro Display",-apple-system,"Helvetica Neue",sans-serif;
+}
+@media (prefers-color-scheme: light){
+  :root{ color-scheme: light; --bg:#f2f3f6; --panel:#fff; --panel2:#f2f4f8; --line:#dfe3ea; --ink:#121821; --mute:#687385;
+    --sun:#d68a00; --sunfill:rgba(214,138,0,.22); --ok:#16a067; }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;-webkit-tap-highlight-color:transparent}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+.wrap{max-width:1100px;margin:0 auto;display:grid;gap:12px;
+  padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.top{display:flex;align-items:center;gap:10px}
+.back{font:700 16px -apple-system,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px;text-decoration:none}
+h1{font-size:20px;margin:0;font-weight:800}
+.top .meta{margin-left:auto;font-size:12px;color:var(--mute)}
+.card{background:var(--panel);border-radius:20px;padding:16px;min-width:0}
+h2{font-size:15px;margin:0 0 10px;color:var(--mute);font-weight:600}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+.hero .k{font-size:13px;color:var(--mute)}
+.hero .v{font-size:clamp(30px,7vw,46px);font-weight:700;line-height:1.1}
+.hero .v small{font-size:.42em;color:var(--mute);margin-left:2px;font-weight:600}
+.hero .s{font-size:12px;color:var(--mute);margin-top:2px}
+.pct{color:var(--sun)}
+.meter{height:10px;border-radius:99px;background:var(--panel2);overflow:hidden;margin-top:8px}
+.meter i{display:block;height:100%;background:var(--sun);border-radius:99px;transition:width .6s}
+.seg{display:flex;background:var(--panel2);border-radius:12px;padding:3px;gap:2px}
+.seg button{flex:1;font:600 14px -apple-system,sans-serif;color:var(--mute);background:transparent;border:0;border-radius:9px;padding:8px 4px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.nav{display:flex;align-items:center;gap:8px;margin:10px 0 4px}
+.nav button{font:700 16px -apple-system,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:10px;width:38px;height:34px;cursor:pointer}
+.nav button:disabled{opacity:.3;cursor:default}
+.nav .lbl{font-size:14px;font-weight:600}
+.nav .tot{margin-left:auto;font-size:13px;color:var(--mute)}
+.nav .tot b{color:var(--ink);font-size:16px}
+.chart{position:relative;margin-top:6px;touch-action:pan-y}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;font-weight:600;border-radius:8px;padding:4px 8px;white-space:nowrap;transform:translateX(-50%)}
+.note{font-size:12px;color:var(--mute);line-height:1.7;margin:6px 0 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{font-weight:500;color:var(--mute);font-size:12px;text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)}
+td{padding:7px 4px;border-bottom:1px solid var(--line)}
+td.r,th.r{text-align:right;white-space:nowrap}
+td .bar{display:inline-block;height:8px;border-radius:99px;background:var(--sun);vertical-align:middle;margin-right:6px}
+
+:root{--buy:#6aa8ff;--sell:#c99bff;--batt:#5ed49c;--home:#f1e3c8}
+@media (prefers-color-scheme: light){:root{--buy:#2f6fd8;--sell:#8a4fd8;--batt:#16a067;--home:#3b2f22}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12px;color:var(--mute);margin-top:6px}
+.legend span{display:inline-flex;align-items:center;gap:5px;cursor:default}
+.legend i{width:12px;height:8px;border-radius:3px;display:inline-block}
+.legend button{font:600 12px -apple-system,sans-serif;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:99px;padding:4px 10px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.legend button[aria-pressed="false"]{opacity:.35}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.mini{background:var(--panel2);border-radius:14px;padding:12px}
+.mini .k{font-size:12px;color:var(--mute)}
+.mini .v{font-size:26px;font-weight:700;line-height:1.15}
+.mini .v small{font-size:12px;color:var(--mute);margin-left:2px}
+.mini .s{font-size:12px;color:var(--mute);margin-top:2px;line-height:1.5}
+.link{color:var(--ink);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><a class="back" id="back" href="/">‹ 戻る</a><h1>買電と売電</h1><span class="meta" id="meta"></span></header>
+
+  <section class="card">
+    <div class="cards">
+      <div class="mini"><div class="k" id="nowK">いま</div><div class="v num" id="nowV">--</div><div class="s" id="nowS"></div></div>
+      <div class="mini"><div class="k">今日の買電</div><div class="v num" id="tImp">--</div><div class="s" id="tImpS"></div></div>
+      <div class="mini"><div class="k">今日の売電</div><div class="v num" id="tExp" style="color:var(--sell)">--</div><div class="s" id="tExpS"></div></div>
+      <div class="mini"><div class="k">今月（1日から）</div><div class="v num" id="mExp" style="color:var(--sell)">--</div><div class="s" id="mS"></div></div>
+    </div>
+  </section>
+  <section class="card">
+    <div class="seg" id="span"><button data-s="6h">6時間</button><button data-s="24h" aria-pressed="true">24時間</button><button data-s="3d">3日</button><button data-s="7d">7日</button><button data-s="30d">30日</button></div>
+    <div class="nav"><button id="prev" aria-label="前へ">‹</button><button id="next" aria-label="次へ">›</button><span class="lbl" id="range"></span><span class="tot" id="tot"></span></div>
+    <div class="chart" id="chart"><div class="tip" id="tip" hidden></div></div>
+    <div class="legend"><span><i style="background:var(--buy)"></i>買電（上）</span><span><i style="background:var(--sell)"></i>売電（下）</span></div>
+  </section>
+  <section class="card" id="quota" hidden>
+    <h2>基本料金に含まれる電気（今の検針期間）</h2>
+    <div class="cards" id="quotaC"></div>
+    <p class="note">くわしくは <a class="link" href="/bill">¥ 電気代</a> の画面で見られます。</p>
+  </section>
+  <section class="card">
+    <h2>日ごとの買電・売電</h2>
+    <table><thead><tr><th>日</th><th class="r" id="thDay">買電 昼間</th><th class="r" id="thNight">夜間・休日</th><th class="r">売電</th><th class="r">売電の円</th></tr></thead><tbody id="days"></tbody></table>
+    <p class="note" id="dnote">昼間は平日 9〜23 時、夜間・休日はそれ以外（でんかeプランの区分）です。記録は 11/5 ごろからです。</p>
+  </section>
+</div>
+<script>
+(() => {
+
+const $ = id => document.getElementById(id);
+const fmt = (v, d=0) => v == null || isNaN(v) ? '--' : (+v).toLocaleString('ja-JP', {minimumFractionDigits:d, maximumFractionDigits:d});
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const NS = 'http://www.w3.org/2000/svg';
+const SPAN_S = {'6h':6*3600, '24h':86400, '3d':3*86400, '7d':7*86400, '30d':30*86400};
+const dfmt = t => { const d = new Date(t * 1000); return `${d.getMonth()+1}/${d.getDate()}`; };
+const tfmt = t => new Date(t * 1000).toLocaleTimeString('ja-JP', {hour:'2-digit', minute:'2-digit'});
+const WD = '日月火水木金土';
+const dayKey = t => { const d = new Date(t * 1000); return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`; };
+$('back').addEventListener('click', e => { if (document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1){ e.preventDefault(); history.back(); } });
+async function getJ(u){ const r = await fetch(u, {cache:'no-store'}); if (!r.ok) throw new Error(r.status); return r.json(); }
+/* 共通のグラフ枠。o = {box, start, end, ymin, ymax, yfmt, rfmt(右目盛り), ticks:[値], spanS}
+   戻り値 {svg, el, x, y, L, T, pw, ph, W, H} */
+function frame(o){
+  const box = o.box; box.querySelector('svg')?.remove();
+  const W = Math.max(320, box.clientWidth), H = Math.round(Math.min(360, Math.max(220, W * 0.42)));
+  const L = 44, R = o.rfmt ? 52 : 14, T = 12, B = 26, pw = W - L - R, ph = H - T - B;
+  const x = t => L + (t - o.start) / (o.end - o.start) * pw, y = v => T + ph - (v - o.ymin) / (o.ymax - o.ymin) * ph;
+  const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const el = (n, a, txt, parent) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; (parent || svg).appendChild(e); return e; };
+  const mute = css('--mute'), line = css('--line');
+  for (const v of o.ticks) {
+    el('line', {x1:L, x2:L+pw, y1:y(v), y2:y(v), stroke:line, 'stroke-width':v === 0 ? 1.5 : 1});
+    el('text', {x:L-6, y:y(v)+4, 'text-anchor':'end', 'font-size':11, fill:mute}, o.yfmt(v));
+    if (o.rfmt) el('text', {x:L+pw+6, y:y(v)+4, 'font-size':11, fill:mute}, o.rfmt(v));
+  }
+  const s = o.spanS || (o.end - o.start), stepT = s <= 6*3600 ? 3600 : s <= 86400 ? 3*3600 : s <= 3*86400 ? 12*3600 : s <= 7*86400 ? 86400 : 5*86400;
+  const off = 9*3600;
+  for (let t = Math.ceil((o.start + off) / stepT) * stepT - off; t <= o.end; t += stepT) {
+    const d = new Date(t * 1000), lab = stepT >= 86400 || d.getHours() === 0 ? dfmt(t) : `${d.getHours()}時`;
+    el('line', {x1:x(t), x2:x(t), y1:T, y2:T+ph, stroke:line, 'stroke-width':1, opacity:.6});
+    el('text', {x:x(t), y:H-8, 'text-anchor':'middle', 'font-size':11, fill:mute}, lab);
+  }
+  box.appendChild(svg);
+  return {svg, el, x, y, L, T, pw, ph, W, H};
+}
+/* 触った所の値を出す。idx(t) → 表示文字 or null */
+function hover(f, box, ts, step, text){
+  const tip = box.querySelector('.tip');
+  const cur = f.el('line', {x1:0, x2:0, y1:f.T, y2:f.T+f.ph, stroke:css('--ink'), 'stroke-width':1, opacity:0});
+  const hide = () => { tip.hidden = true; cur.setAttribute('opacity', 0); };
+  const move = ev => {
+    const r = f.svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * f.W / r.width;
+    const i = Math.max(0, Math.min(ts.length - 1, Math.floor((sx - f.L) / f.pw * ts.length)));
+    const s = text(i); if (!s) return hide();
+    const cx = f.x(ts[i] + step / 2);
+    cur.setAttribute('x1', cx); cur.setAttribute('x2', cx); cur.setAttribute('opacity', .4);
+    tip.hidden = false; tip.style.left = Math.max(90, Math.min(r.width - 90, cx * r.width / f.W)) + 'px'; tip.innerHTML = s;
+  };
+  f.svg.addEventListener('pointermove', move); f.svg.addEventListener('pointerdown', move); f.svg.addEventListener('pointerleave', hide);
+}
+function niceMax(v, steps){ const s = [0.5,1,2,3,5,10,20,50]; for (const k of s) if (v <= k * steps) return k * steps; return Math.ceil(v); }
+/* 期間ボタン・‹ › */
+function spanCtl(onChange, initial){
+  const st = {span: initial || '24h', end: null};
+  $('span').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.span = b.dataset.s; st.end = null;
+    for (const x of $('span').querySelectorAll('button')) x.setAttribute('aria-pressed', x === b); onChange(); });
+  $('prev').onclick = () => { st.end = (st.end || Math.floor(Date.now() / 1000)) - SPAN_S[st.span]; onChange(); };
+  $('next').onclick = () => { if (!st.end) return; st.end += SPAN_S[st.span]; if (st.end >= Date.now() / 1000) st.end = null; onChange(); };
+  st.q = () => 'span=' + st.span + (st.end ? '&end=' + st.end : '');
+  st.after = H => { $('range').textContent = `${dfmt(H.start)} ${tfmt(H.start)} 〜 ${dfmt(H.end)} ${tfmt(H.end)}`; $('next').disabled = !st.end; };
+  return st;
+}
+
+
+let H = null;
+const S = spanCtl(load);
+async function loadNow(){
+  try {
+    const d = await getJ('/api/ipad'), g = d.power.grid_w || 0, t = d.today || {}, m = d.month || {};
+    $('nowK').textContent = g < -5 ? 'いま売電中' : g > 5 ? 'いま買電中' : 'いま';
+    $('nowV').innerHTML = `${fmt(Math.abs(g))}<small>W</small>`; $('nowV').style.color = css(g < 0 ? '--sell' : '--buy');
+    $('nowS').textContent = g < -5 && d.sell_price ? `1時間で約 ${Math.round(-g / 1000 * d.sell_price)} 円` : g > 5 ? '電力会社から買っています' : 'やりとりなし';
+    $('tImp').innerHTML = `${fmt(t.import_kwh, 1)}<small>kWh</small>`; $('tImp').style.color = css('--buy');
+    $('tExp').innerHTML = `${fmt(t.export_kwh, 1)}<small>kWh</small>`;
+    $('tExpS').textContent = d.sell_price ? `約 ${fmt((t.export_kwh || 0) * d.sell_price)} 円（${d.sell_price}円/kWh）` : '';
+    $('mExp').innerHTML = `${fmt(m.export_kwh, 0)}<small>kWh 売電</small>`;
+    $('mS').textContent = `売電 約${fmt(m.sell_yen)}円・買電 ${fmt(m.import_kwh, 0)}kWh`;
+    const u = d.updated ? new Date(d.updated) : null; $('meta').textContent = u ? `${tfmt(u / 1000)} 更新` : '';
+  } catch(e){ $('nowS').textContent = '読み込めませんでした'; }
+  try {
+    const b = await getJ('/api/bill?which=current'), it = b.so_far.items.filter(i => i.incl != null);
+    $('quota').hidden = !it.length;
+    $('quotaC').innerHTML = it.map(i => { const left = i.incl - i.kwh; return `<div class="mini"><div class="k">${esc(i.name.replace('電力量料金', ''))}</div>
+      <div class="v num" style="color:${left < 0 ? 'var(--warn,#ff7a59)' : 'var(--ink)'}">${left < 0 ? '超過 ' + fmt(-left, 1) : '残り ' + fmt(left, 1)}<small>kWh</small></div>
+      <div class="s">${fmt(i.kwh, 1)} / ${i.incl} kWh 使用</div></div>`; }).join('');
+  } catch(e){}
+}
+async function load(){
+  try { H = await getJ('/api/ipad/history?' + S.q()); } catch(e){ $('tot').textContent = '読み込めませんでした'; return; }
+  const v = H.grid.filter(x => x != null), up = Math.max(100, ...v) / 1000, dn = Math.max(100, ...v.map(x => -x)) / 1000;
+  const stp = niceMax(Math.max(up, dn), 2) / 2, top = Math.max(stp, Math.ceil(up / stp) * stp), bot = Math.max(stp, Math.ceil(dn / stp) * stp);
+  const ticks = []; for (let k = -bot; k <= top + 1e-9; k += stp) ticks.push(+k.toFixed(2));
+  const f = frame({box:$('chart'), start:H.start, end:H.end, ymin:-bot, ymax:top, yfmt:k => (k > 0 ? '買 ' : k < 0 ? '売 ' : '') + fmt(Math.abs(k), 1) + (k === top ? 'kW' : ''), ticks, spanS:SPAN_S[S.span]});
+  const bw = Math.max(1, f.pw / H.t.length - (H.t.length < 100 ? 1 : 0)), buy = css('--buy'), sell = css('--sell');
+  H.t.forEach((t, i) => { const g = H.grid[i]; if (g == null || Math.abs(g) < 5) return; const k = g / 1000;
+    f.el('rect', {x:f.x(t), width:bw, y:Math.min(f.y(k), f.y(0)), height:Math.abs(f.y(k) - f.y(0)), fill:g > 0 ? buy : sell}); });
+  hover(f, $('chart'), H.t, H.step, i => { const g = H.grid[i]; if (g == null) return null;
+    return `${dfmt(H.t[i])} ${tfmt(H.t[i])}　${g > 5 ? '買電 ' + fmt(g) + ' W' : g < -5 ? '売電 ' + fmt(-g) + ' W' : 'やりとりなし'}`; });
+  const tt = H.totals || {};
+  $('tot').innerHTML = `買電 <b>${fmt(tt.import_kwh, 1)}</b> kWh・売電 <b>${fmt(tt.export_kwh, 1)}</b> kWh${tt.sell_yen != null ? `（約${fmt(tt.sell_yen)}円）` : ''}`;
+  S.after(H);
+}
+async function loadDays(){
+  try {
+    const d = await getJ('/api/days'), rows = d.days.slice(0, 31);
+    if (d.plan_kind !== 'denka_e') { $('thDay').textContent = '買電'; $('thNight').textContent = ''; $('dnote').textContent = '記録は 11/5 ごろからです。'; }
+    const mx = Math.max(1, ...rows.map(r => Math.max(r.import_kwh, r.export_kwh)));
+    $('days').innerHTML = rows.map(r => { const t = new Date(r.date + 'T00:00:00'); return `<tr><td>${t.getMonth()+1}/${t.getDate()}（${WD[t.getDay()]}）${r.hours < 23 ? '<span style="color:var(--mute);font-size:11px"> 途中</span>' : ''}</td>
+      <td class="r num">${d.plan_kind === 'denka_e' ? fmt(r.import_day_kwh, 1) : fmt(r.import_kwh, 1)}</td><td class="r num">${d.plan_kind === 'denka_e' ? fmt(r.import_night_kwh, 1) : ''}</td>
+      <td class="r num" style="color:var(--sell)">${fmt(r.export_kwh, 1)}</td><td class="r num">${fmt(r.sell_yen)} 円</td></tr>`; }).join('') || '<tr><td colspan="5">まだ記録がありません</td></tr>';
+  } catch(e){ $('days').innerHTML = '<tr><td colspan="5">読み込めませんでした</td></tr>'; }
+}
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(load, 150); });
+loadNow(); load(); loadDays();
+setInterval(() => { loadNow(); if (!S.end) load(); }, 60000);
+
+})();
+</script>
+<!-- patch_refresh_20261112: 右下の更新ボタン -->
+<button id="rfBtn" aria-label="最新に更新" title="最新に更新" onclick="this.classList.add('spin');setTimeout(function(){location.reload()},250)"
+ style="position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:90;width:42px;height:42px;border-radius:50%;border:1px solid rgba(127,127,127,.35);background:rgba(127,127,127,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:inherit;font:600 20px -apple-system,sans-serif;line-height:1;cursor:pointer;opacity:.75;display:flex;align-items:center;justify-content:center;padding:0">↻</button>
+<style>#rfBtn:hover{opacity:1}#rfBtn.spin{animation:rfspin .6s linear infinite}@keyframes rfspin{to{transform:rotate(360deg)}}@media print{#rfBtn{display:none}}</style>
+</body>
+</html>

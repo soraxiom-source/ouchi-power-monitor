@@ -1,0 +1,1223 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="おうちボード">
+<meta name="theme-color" content="#0d1219">
+<title>おうちボード</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&family=Barlow+Semi+Condensed:wght@300;500;600&display=swap">
+<style>
+/* iPad 横向き 1 画面。左＝家の電気の流れ、右上＝部屋の温湿度、右下＝玄関、上＝時計と天気、下＝24 時間の推移 */
+:root{
+  color-scheme: dark;
+  --night:#0d1219; --panel:#151c26; --line:#243042;
+  --ink:#e8edf3; --mute:#8794a6;
+  --sun:#f4b544;   /* 太陽光 */
+  --grid:#6aa8ff;  /* 買電 */
+  --sell:#c99bff;  /* 売電 */
+  --batt:#5ed49c;  /* 蓄電池 */
+  --home:#f1e6d6;  /* 家で使う電気 */
+  --lock:#4fd1c5; --warn:#ff7a59;
+  --f-num:"Barlow Semi Condensed","Helvetica Neue",Arial,sans-serif;
+  --f-ja:"Zen Kaku Gothic New","Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--night);color:var(--ink);font-family:var(--f-ja);overflow:hidden;-webkit-user-select:none;user-select:none}
+.stage{height:100%;padding-block:max(16px,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-bottom,0px));
+  padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px));
+  display:grid;grid-template-columns:1.25fr 1fr;grid-template-rows:auto minmax(0,1fr) auto;gap:14px;
+  grid-template-areas:"top top" "flow side" "chart chart";
+  animation:drift 600s ease-in-out infinite alternate}
+@keyframes drift{0%{transform:translate(0,0)}50%{transform:translate(3px,-2px)}100%{transform:translate(-2px,3px)}}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.lbl{font-size:12px;letter-spacing:.12em;color:var(--mute)}
+
+.top{grid-area:top;display:flex;align-items:flex-end;gap:24px;flex-wrap:wrap}
+.clock{font-size:64px;font-weight:300;line-height:.9}
+.clock .sec{font-size:26px;color:var(--mute);margin-left:4px}
+.date{font-size:16px;color:var(--mute);padding-bottom:6px}
+.alert{font-size:13px;color:var(--night);background:var(--warn);border-radius:999px;padding:4px 12px;align-self:center}
+.wx{margin-left:auto;display:flex;gap:22px;align-items:flex-end;padding-bottom:4px}
+.wx .day{display:grid;gap:2px;text-align:right}
+.wx .day b{font-weight:500;font-size:15px}
+.wx .t{font-size:20px}
+.wx .lo{color:var(--grid)} .wx .hi{color:var(--sun)}
+
+.flow{grid-area:flow;position:relative;background:var(--panel);border-radius:22px;min-height:0;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.flowbox{position:relative;min-height:0;overflow:hidden}
+.flowbox svg{position:absolute;inset:0;width:100%;height:100%;display:block;overflow:hidden}
+.flow .head{padding:18px 22px 0;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.flow .v{font-size:58px;font-weight:500;color:var(--home);line-height:1}
+.flow .v small{font-size:22px;color:var(--mute);margin-left:4px}
+.flow .s{font-size:14px;color:var(--mute);margin-top:4px;max-width:30em}
+.sellbox{text-align:right;border-radius:16px;padding:10px 14px;background:color-mix(in srgb,var(--sell) 13%,transparent);color:var(--sell);transition:opacity .6s}
+.sellbox .w{font-size:46px;font-weight:600;line-height:1}
+.sellbox .w small{font-size:15px;margin-left:2px}
+.sellbox .y{font-size:13px;margin-top:3px;opacity:.85;white-space:nowrap}
+.sellbox{flex:none}
+.sellbox.buy{background:color-mix(in srgb,var(--grid) 12%,transparent);color:var(--grid)}
+
+.side{grid-area:side;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:14px;min-height:0}
+.rooms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:12px;min-height:0}
+.rooms.many{grid-template-columns:repeat(3,minmax(0,1fr))}
+.room{background:var(--panel);border-radius:18px;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:center;align-items:center;gap:4px 6px;position:relative;overflow:hidden;min-height:0}
+.room{container-type:size}
+.room .name{font-size:14px;font-weight:500;grid-column:1/-1;display:flex;justify-content:space-between;gap:6px;white-space:nowrap;overflow:hidden}
+.room .name i{font-style:normal;font-size:11px;color:var(--mute);font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.room .temp{white-space:nowrap;font-size:clamp(28px,3.4vw,46px);font-weight:500;line-height:1}
+.room .temp small{font-size:.4em;color:var(--mute)}
+.room .hum{font-size:18px;color:color-mix(in srgb,var(--ink) 80%,var(--mute));white-space:nowrap;margin-top:2px}
+.room .hum b{font-weight:600;color:#9cc6ff;font-size:1.15em}
+.room .tag{font-size:11px;padding:2px 8px;border-radius:999px;justify-self:start;grid-column:1/-1}
+.room.stale{opacity:.5}
+.ring{width:clamp(36px,4.4vw,52px);height:clamp(36px,4.4vw,52px)}
+.ring circle{fill:none;stroke-width:5}
+.ring .bg{stroke:var(--line)} .ring .fg{stroke:#9cc6ff;stroke-linecap:round;transition:stroke-dashoffset 1.2s ease}
+.room .glow{position:absolute;right:-30%;bottom:-60%;width:120px;height:120px;border-radius:50%;filter:blur(30px);opacity:.25;pointer-events:none;animation:breathe 6s ease-in-out infinite}
+@container (max-height:130px){
+  .room .tag{display:none}
+}
+@container (max-height:100px){
+  .room .name{font-size:13px}
+  .room .temp{font-size:28px}
+  .room .hum{font-size:15px}
+}
+@keyframes breathe{50%{opacity:.45;transform:scale(1.15)}}
+.hint{background:var(--panel);border-radius:18px;padding:14px 16px;font-size:13px;color:var(--mute);line-height:1.6;display:flex;align-items:center}
+
+.door{background:var(--panel);border-radius:18px;padding:14px 18px;display:flex;align-items:center;gap:18px;border:1px solid transparent;color:var(--lock)}
+.door.open{border-color:var(--warn);color:var(--warn);animation:alertbg 2s ease-in-out infinite}
+.door.none{color:var(--mute)}
+@keyframes alertbg{50%{background:color-mix(in srgb,var(--warn) 14%,var(--panel))}}
+.door svg{width:60px;height:60px;flex:none}
+.door .shackle{transition:transform .5s cubic-bezier(.5,1.8,.5,1);transform-origin:44px 30px}
+.door.open .shackle{transform:translateY(-8px) rotate(-28deg)}
+.door .st{font-size:30px;font-weight:700;line-height:1.1}
+.door .sub{font-size:13px;color:var(--mute);margin-top:2px}
+.door .meta{margin-left:auto;text-align:right;display:grid;gap:4px;font-size:13px;color:var(--mute)}
+
+.chart{grid-area:chart;background:var(--panel);border-radius:18px;padding:12px 18px 8px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center}
+.sum{display:grid;grid-template-columns:repeat(4,auto);gap:4px 20px}
+.sum .v{font-size:32px;font-weight:600;line-height:1}
+.sum .v small{font-size:13px;color:var(--mute);margin-left:2px}
+.sum .y{font-size:12px;color:var(--mute)}
+.chart svg{width:100%;height:92px;display:block}
+.sparkbox{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px}
+.axcol{display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--ink);opacity:.75;padding-block:2px;white-space:nowrap}
+.sparklbl{margin-left:48px}
+.sparklbl{position:relative;height:15px;font-size:11px;color:var(--mute)}
+.sparklbl span{position:absolute;top:1px;transform:translateX(-50%);white-space:nowrap}
+.legend .grp{color:var(--ink);opacity:.8;margin-left:6px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--mute);justify-content:flex-end;margin-bottom:2px}
+.legend i{display:inline-block;width:12px;height:10px;border-radius:2px;margin-right:5px;vertical-align:middle}
+
+.door.open{cursor:pointer}
+.door .lks{display:flex;gap:6px;margin-bottom:4px}
+.door .lk{font-size:13px;font-weight:700;padding:2px 10px;border-radius:999px}
+.door .lk.on{color:var(--lock);background:color-mix(in srgb,var(--lock) 15%,transparent)}
+.door .lk.off{color:var(--night);background:var(--warn)}
+.door .tap{display:inline-block;margin-top:6px;font-size:13px;font-weight:700;color:var(--night);background:var(--warn);border-radius:999px;padding:3px 12px}
+.modal{position:fixed;inset:0;background:color-mix(in srgb,var(--night) 70%,transparent);display:grid;place-items:center;z-index:20;padding:20px}
+.modal .box{background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:26px 28px;min-width:min(380px,100%);display:grid;gap:18px;text-align:center}
+.modal .q{font-size:24px;font-weight:700}
+.modal .btns{display:flex;gap:12px;justify-content:center}
+.modal button{font:700 18px var(--f-ja);border-radius:14px;padding:14px 22px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;min-width:120px}
+.modal button.yes{background:var(--lock);border-color:var(--lock);color:var(--night)}
+.modal button:disabled{opacity:.5}
+.modal .msg{font-size:15px;color:var(--mute);min-height:1.4em}
+.offline{position:fixed;left:50%;bottom:max(16px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--warn);color:var(--night);padding:8px 16px;border-radius:999px;font-size:14px;z-index:9}
+
+/* タップで広げる */
+.flow,.chart{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.chart{position:relative}
+.zoom{position:absolute;right:14px;bottom:10px;font-size:11px;color:var(--mute);opacity:.8;pointer-events:none;z-index:2}
+.chart .zoom{bottom:auto;top:10px;right:auto;left:18px;display:none}
+.flow.full{position:fixed;inset:0;z-index:15;border-radius:0;cursor:default;
+  padding-block:env(safe-area-inset-top,0px) env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
+.flow.full .v{font-size:84px}
+.flow.full .head{padding:max(20px,env(safe-area-inset-top,0px)) 28px 0}
+.flow.full .zoom{display:none}
+.xbtn{position:absolute;top:max(14px,env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));z-index:5;width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:22px;cursor:pointer}
+.flow:not(.full) .xbtn{display:none}
+body.flowfull .stage{animation:none;transform:none}
+.flow.full .sellbox{margin-right:64px}
+
+.detail{position:fixed;inset:0;z-index:16;background:var(--night);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:12px;
+  padding-block:max(16px,env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-bottom,0px));
+  padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+.dhead{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-right:64px}
+.dhead h2{margin:0;font-size:22px;font-weight:700}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
+.seg button{font:500 15px var(--f-ja);color:var(--mute);background:transparent;border:0;border-radius:999px;padding:8px 14px;cursor:pointer;white-space:nowrap}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--night)}
+.seg button:focus-visible,.xbtn:focus-visible{outline:2px solid var(--grid);outline-offset:2px}
+.nav{display:flex;align-items:center;gap:6px}
+.nav button{font:600 20px var(--f-ja);width:44px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.nav button.now{font-size:15px;width:auto;padding:0 14px}
+.nav button:disabled{opacity:.35;cursor:default}
+.nav .range{font-size:15px;min-width:13em;text-align:center}
+.nav input{font:500 15px var(--f-ja);height:40px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 8px}
+.dtot{display:flex;gap:12px;flex-wrap:wrap}
+.dtot .c{background:var(--panel);border-radius:14px;padding:10px 16px;min-width:120px}
+.dtot .c .v{font-size:28px;font-weight:500;line-height:1.1}
+.dtot .c .v small{font-size:13px;color:var(--mute);margin-left:2px}
+.dtot .c .y{font-size:13px;color:var(--mute)}
+.dchart{position:relative;background:var(--panel);border-radius:18px;padding:16px 16px 26px 56px;min-height:0;touch-action:none}
+.dchart svg{width:100%;height:100%;display:block;overflow:visible}
+.ylab{position:absolute;left:8px;width:44px;text-align:right;font-size:12px;color:var(--mute);transform:translateY(-50%)}
+.ylab.r{left:auto;right:6px;text-align:left;width:auto}
+.xlab{position:absolute;bottom:6px;font-size:12px;color:var(--mute);transform:translateX(-50%);white-space:nowrap}
+.readout{position:absolute;top:12px;background:color-mix(in srgb,var(--night) 88%,transparent);border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.6;pointer-events:none;white-space:nowrap;z-index:3}
+.readout b{font-family:var(--f-num);font-weight:600}
+.readout i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.dleg{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mute);align-items:center}
+.dleg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.dleg .note{margin-left:auto}
+@media (orientation:portrait) and (min-width:600px){
+  .stage{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"top" "flow" "side" "chart"}
+  .side{grid-template-rows:auto auto}
+  .rooms,.rooms.many{grid-template-columns:repeat(auto-fit,minmax(160px,1fr));grid-auto-rows:118px}
+  .wx .day:nth-child(3){display:none}
+  .chart{grid-template-columns:1fr;gap:8px}
+}
+@media (max-width:599px){
+  body{overflow:auto}
+  .stage{height:auto;grid-template-columns:1fr;grid-template-areas:"top" "flow" "side" "chart"}
+  .flow{height:460px}
+  .rooms,.rooms.many{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:118px}
+  .chart{grid-template-columns:1fr}
+  .clock{font-size:48px}
+}
+@media (prefers-reduced-motion:reduce){.stage,.room .glow,.door.open{animation:none}}
+/* patch_features_20261107: 使いすぎ警告・蓄電池の理由・エアコン・昨日比・夜の表示 */
+.over{position:fixed;top:max(10px,env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:12;padding:10px 22px;border-radius:999px;font:700 20px var(--f-ja);color:var(--night);background:var(--sun);box-shadow:0 6px 30px rgba(0,0,0,.45);white-space:nowrap;pointer-events:none}
+.over.crit{background:var(--warn);animation:overp 1s ease-in-out infinite}
+@keyframes overp{50%{box-shadow:0 0 0 12px color-mix(in srgb,var(--warn) 35%,transparent)}}
+body.overcrit .stage{outline:4px solid var(--warn);outline-offset:-4px;border-radius:26px}
+.why{font-size:13px;color:var(--ink);opacity:.85;margin-top:8px;max-width:36em;line-height:1.5;border-left:3px solid var(--batt);padding-left:9px}
+.why b{font-weight:700;color:var(--batt)}
+.flow:not(.full) .why .w2{display:none}
+.flow.full .why{font-size:17px;max-width:48em}
+.room .ac{grid-column:1/-1;font-size:12px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.room .ac.on{color:var(--sun);font-weight:700}
+@container (max-height:100px){.room .ac{display:none}}
+.sum .cmp{font-size:11px;color:var(--mute);white-space:nowrap}
+.cmp .up{color:var(--warn)} .cmp .dn{color:var(--batt)}
+.nightv{position:fixed;inset:0;z-index:30;background:#000;color:#7d8491;display:grid;place-items:center;text-align:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.nightv>div{animation:drift 300s ease-in-out infinite alternate}
+.nightv .nc{font:300 140px var(--f-num);line-height:1;color:#8e97a6}
+.nightv .nr{display:flex;gap:34px;justify-content:center;margin-top:20px;font-size:24px}
+.nightv .nr b{font-family:var(--f-num);font-weight:500;color:#a7b0bf}
+.nightv .nw{color:var(--warn);font-weight:700;font-size:22px;margin-top:16px;min-height:1.4em}
+.nightv .nh{font-size:13px;margin-top:26px;opacity:.55}
+/* patch_compare_20261107: 前の期間との比較 */
+.dtot .c .pc{font-size:12px;color:var(--mute);margin-top:2px}
+.pc .up{color:var(--warn)} .pc .dn{color:var(--batt)}
+.legend .yd{color:var(--ink);opacity:.8}
+.acchip{position:absolute;right:16px;bottom:34px;z-index:2;display:grid;gap:2px;justify-items:end;padding:10px 14px;border-radius:16px;
+  background:color-mix(in srgb,var(--night) 70%,transparent);border:1px solid var(--line);color:var(--ink);font-size:14px;text-align:right}
+.acchip .t{font-size:12px;color:var(--mute);letter-spacing:.08em}
+.acchip .m{font-size:18px;font-weight:700}
+.acchip .m.heat{color:var(--warn)} .acchip .m.cool{color:var(--grid)} .acchip .m.off{color:var(--mute)}
+.acchip .w{font-family:var(--f-num);font-size:34px;font-weight:600;line-height:1}
+.acchip .w small{font-size:15px;color:var(--mute);margin-left:2px}
+.acchip .s{font-size:12px;color:var(--mute)}
+.flow.full .acchip{transform:scale(1.25);transform-origin:right bottom;right:24px;bottom:40px}
+/* patch_aircon_20261107 */
+#acChip,#ac,.pill.ac,.room .ac.on,.room .ac.lan{cursor:pointer}
+#acChip .t::after,#ac .lbl::after{content:"  詳しく ›";color:var(--mute);font-weight:600}
+.pill.ac::after{content:" ›";color:var(--mute)}
+/* patch_roomtag_20261107 */
+@container (max-height:130px){
+  .room .tag{display:inline-block;position:absolute;top:10px;right:12px;font-size:11px;padding:1px 8px;z-index:1}
+  .room .name i{display:none}
+}
+/* patch_settings_20261107 */
+.gear{font:600 14px -apple-system,sans-serif;color:var(--mute);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:5px 12px;white-space:nowrap}
+/* patch_money_20261114 売電・買電の収支 */
+.sellbox .yh{font-size:30px;font-weight:600;line-height:1.05;margin-top:4px;white-space:nowrap}
+.sellbox .yh small{font-size:14px;margin-left:2px}
+.sellbox .yt{font-size:13px;margin-top:6px;padding-top:6px;border-top:1px solid color-mix(in srgb,currentColor 30%,transparent);color:var(--ink);white-space:nowrap;line-height:1.45}
+.sellbox .yt b{font-size:20px;font-weight:600}
+.sellbox .plus{color:var(--batt)} .sellbox .minus{color:var(--warn)}
+.sellbox.none{background:color-mix(in srgb,var(--mute) 10%,transparent);color:var(--mute)}
+/* patch_money_day_20261114 */
+.sellbox .dnav{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px;padding-top:6px;border-top:1px solid color-mix(in srgb,currentColor 30%,transparent)}
+.sellbox .dnav span{font-size:14px;color:var(--ink);min-width:5.2em;text-align:center}
+.sellbox .dnav button{font:600 20px var(--f-num);line-height:1;width:40px;height:32px;border-radius:10px;border:1px solid color-mix(in srgb,currentColor 40%,transparent);background:transparent;color:inherit}
+.sellbox .dnav button:disabled{opacity:.3}
+.sellbox .dnav + .yt{border-top:0;margin-top:2px;padding-top:0}
+/* patch_plugs_ipad_20261114 プラグミニ（実測） */
+.sum.hasplug{grid-template-columns:repeat(5,auto)}
+.sum .plugs{grid-column:5;grid-row:1/5;display:grid;align-content:start;gap:3px;padding-left:18px;border-left:1px solid var(--line);min-width:9em}
+.sum .plugs .ph{font-size:12px;letter-spacing:.12em;color:var(--mute)}
+.sum .plugs .pr{display:grid;grid-template-columns:auto auto;justify-content:space-between;align-items:baseline;gap:0 12px;white-space:nowrap}
+.sum .plugs .pn{font-size:14px}
+.sum .plugs .pw{font-family:var(--f-num);font-size:24px;font-weight:600;color:#5ed49c;line-height:1.1}
+.sum .plugs .pw small{font-size:12px;color:var(--mute);margin-left:1px}
+.sum .plugs .pw.off{color:var(--mute)}
+.sum .plugs .pk{grid-column:1/-1;font-size:11px;color:var(--mute);margin-top:-2px}
+.sum .plugs.many{grid-template-columns:repeat(2,auto);column-gap:18px}
+.sum .plugs.many .ph{grid-column:1/-1}
+.sum .plugs.many .pw{font-size:20px}
+</style>
+<script>/* patch_settings_20261107: 天気の地域 */
+window.__place = null;
+function placeName(){ return (window.__place && window.__place.name) || '設定した地域'; }
+fetch('/api/place', {cache:'no-store'}).then(r => r.json()).then(p => { window.__place = p;
+  document.querySelectorAll('[data-place]').forEach(e => e.textContent = p.name); }).catch(() => {});
+</script>
+<script>/* patch_sun_20261107: 日の出・日の入り（設定した地域 35.69,139.75 を計算） */
+function sunTimes(d){ d = d || new Date(); var P = window.__place || {}, lat = P.lat || 35.69, lon = P.lon || 139.75, R = Math.PI / 180;
+  var noon = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
+  var n = Math.round(noon.getTime() / 86400000 + 2440587.5 - 2451545.0 + 0.0008);
+  var Js = n - lon / 360, M = (357.5291 + 0.98560028 * Js) % 360;
+  var C = 1.9148 * Math.sin(M * R) + 0.02 * Math.sin(2 * M * R) + 0.0003 * Math.sin(3 * M * R);
+  var L = (M + C + 180 + 102.9372) % 360, Jt = 2451545 + Js + 0.0053 * Math.sin(M * R) - 0.0069 * Math.sin(2 * L * R);
+  var sd = Math.sin(L * R) * Math.sin(23.4397 * R), cd = Math.cos(Math.asin(sd));
+  var w = Math.acos((Math.sin(-0.833 * R) - Math.sin(lat * R) * sd) / (Math.cos(lat * R) * cd)) / R;
+  var t = function (J) { return new Date((J - 2440587.5) * 86400000); };
+  return {rise: t(Jt - w / 360), set: t(Jt + w / 360)}; }
+function sunDark(now){ now = now || new Date(); var s = sunTimes(now); return now < s.rise || now >= s.set; }
+function sunHM(x){ return x.getHours() + ':' + String(x.getMinutes()).padStart(2, '0'); }
+function sunLine(){ var s = sunTimes(); return '日の出 ' + sunHM(s.rise) + ' ・ 日の入り ' + sunHM(s.set); }
+</script>
+</head>
+<body>
+<main class="stage">
+  <header class="top">
+    <div class="clock num" id="clock">--:--</div>
+    <div class="date" id="date"></div>
+    <a class="gear" href="/solar" aria-label="発電のグラフ">☀ 発電</a><a class="gear" href="/battery" aria-label="蓄電池のグラフ">🔋 蓄電</a><a class="gear" href="/grid">⚡ 売買</a><a class="gear" href="/use">🏠 使用</a><a class="gear" href="/rooms">🌡 部屋</a><a class="gear" href="/house">🏠 間取り</a><!-- patch_house_20261119 --><a class="gear" href="/forecast">🌤 見込み</a><a class="gear" href="/plugs">🔌 プラグ</a><!-- patch_pages_20261107 --><!-- patch_battery_20261107 --><!-- patch_solar_20261107 -->
+    <a class="gear" href="/range" aria-label="期間の買電・売電">📅 期間</a>
+    <a class="gear" href="/appliances" aria-label="家電の見分け">🔌 家電</a>
+    <a class="gear" href="/bill" aria-label="電気代">¥ 電気代</a>
+    <a class="gear" href="/settings" aria-label="設定">⚙ 設定</a>
+    <span class="alert" id="alert" hidden></span>
+    <div class="wx" id="wx"></div>
+  </header>
+
+  <section class="flow" id="flow" aria-label="家の電気の流れ">
+    <button class="xbtn" id="flowX" aria-label="もとの画面に戻る">✕</button>
+    <span class="zoom">タップで大きく ・ 蓄電池をタップでグラフ</span>
+    <div class="head">
+      <div>
+        <div class="lbl">いま家で使っている電気</div>
+        <div class="v num" id="homeW">--<small>W</small></div>
+        <div class="s" id="flowNote"></div>
+        <div class="why" id="flowWhy" hidden></div>
+      </div>
+      <div class="sellbox" id="sellbox" hidden>   <!-- patch_money_20261114 -->
+        <div class="lbl" style="color:inherit" id="sellLbl">売電中</div>
+        <div class="w num" id="sellW">0<small>W</small></div>
+        <div class="y num" id="sellP"></div>
+        <div class="yh num" id="sellY"></div>
+        <div class="dnav"><button id="sPrev" aria-label="前の日">‹</button><span class="num" id="sDate">今日</span><button id="sNext" aria-label="次の日">›</button></div>   <!-- patch_money_day_20261114 -->
+        <div class="yt num" id="sellT"></div>
+      </div>
+    </div>
+    <div class="acchip" id="acChip" hidden></div>
+    <div class="flowbox"><svg id="flowSvg" viewBox="50 64 600 392" preserveAspectRatio="xMidYMid meet" aria-hidden="true"></svg></div>
+  </section>
+
+  <aside class="side">
+    <div class="rooms" id="rooms"></div>
+    <div class="door none" id="door">
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <path class="shackle" d="M20 30 V20 a12 12 0 0 1 24 0 V30" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+        <rect x="12" y="28" width="40" height="30" rx="7" fill="currentColor"/>
+        <circle cx="32" cy="41" r="4" fill="var(--panel)"/><rect x="30" y="42" width="4" height="8" rx="2" fill="var(--panel)"/>
+      </svg>
+      <div>
+        <div class="lbl" id="doorName">玄関</div>
+        <div class="st" id="doorSt">未設定</div>
+        <div class="sub" id="doorSub">SwitchBot のキーを入れると表示されます</div>
+      </div>
+      <div class="meta"><span id="doorWhen"></span><span id="doorBatt"></span></div>
+    </div>
+  </aside>
+
+  <section class="chart" id="chartPanel" aria-label="今日の電気">
+    <div class="sum">
+      <span class="lbl">今日の発電</span><span class="lbl">家で使った</span><span class="lbl">買電</span><span class="lbl">売電</span>
+      <span class="v num" style="color:var(--sun)" id="tGen">--</span>
+      <span class="v num" style="color:var(--home)" id="tUse">--</span>
+      <span class="v num" style="color:var(--grid)" id="tImp">--</span>
+      <span class="v num" style="color:var(--sell)" id="tExp">--</span>
+      <span class="y num" id="tGenX"></span><span class="y num" id="tSelf"></span><span class="y num" id="tBuyY"></span><span class="y num" id="tSellY"></span>
+      <div class="plugs" id="plugBox" hidden></div>   <!-- patch_plugs_ipad_20261114 -->
+      <span class="cmp num" id="cGen"></span><span class="cmp num" id="cUse"></span><span class="cmp num" id="cImp"></span><span class="cmp num" id="cExp"></span>
+    </div>
+    <div>
+      <div class="legend">
+        <span class="grp">使った電気：</span><span><i style="background:var(--sun)"></i>太陽光</span><span><i style="background:var(--batt)"></i>蓄電池から</span><span><i style="background:var(--grid)"></i>買電</span>
+        <span class="grp">余った電気：</span><span><i style="background:var(--batt);opacity:.5"></i>蓄電池へ充電</span><span><i style="background:var(--sell)"></i>売電</span>
+        <span class="yd" id="ydLeg" hidden><span><i style="display:inline-block;width:16px;height:0;border-top:2px dashed currentColor;vertical-align:middle;margin-right:5px;background:none"></i>昨日</span>
+      </div>
+      <div class="sparkbox"><div class="axcol"><span id="axUp">↑使った</span><span id="axDn">↓余った</span></div><svg id="spark" viewBox="0 0 800 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+      </div><div class="sparklbl" id="sparkLbl" aria-hidden="true"></div>
+    </div>
+  </section>
+</main>
+<div class="detail" id="detail" hidden role="dialog" aria-modal="true" aria-labelledby="dTitle">
+  <button class="xbtn" id="detailX" aria-label="もとの画面に戻る">✕</button>
+  <div class="dhead">
+    <h2 id="dTitle">電気のグラフ</h2>
+    <div class="seg" id="dTabs" role="group" aria-label="グラフの種類">
+      <button data-tab="mix" aria-pressed="true">使った・余った</button>
+      <button data-tab="trade" aria-pressed="false">売り買い</button>
+      <button data-tab="batt" aria-pressed="false">蓄電池</button>
+    </div>
+    <div class="seg" id="dSpans" role="group" aria-label="期間">
+      <button data-span="1h" aria-pressed="false">1時間</button>
+      <button data-span="6h" aria-pressed="false">6時間</button>
+      <button data-span="24h" aria-pressed="true">24時間</button>
+      <button data-span="3d" aria-pressed="false">3日</button>
+      <button data-span="7d" aria-pressed="false">7日</button>
+      <button data-span="30d" aria-pressed="false">30日</button>
+    </div>
+    <div class="nav">
+      <button id="dPrev" aria-label="前の期間へ">‹</button>
+      <span class="range num" id="dRange"></span>
+      <button id="dNext" aria-label="次の期間へ">›</button>
+      <input type="date" id="dDate" aria-label="日付を選ぶ">
+      <button id="dNow" class="now">今</button>
+    </div>
+  </div>
+  <div class="dtot" id="dTot"></div>
+  <div class="dchart" id="dChart">
+    <svg id="dSvg" viewBox="0 0 1000 400" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <div class="readout" id="dRead" hidden></div>
+  </div>
+  <div class="dleg" id="dLeg"></div>
+</div>
+<div class="modal" id="lockDlg" hidden role="dialog" aria-modal="true" aria-labelledby="lockQ">
+  <div class="box">
+    <div class="q" id="lockQ">玄関を施錠しますか？</div>
+    <div class="btns"><button id="lockNo">いいえ</button><button class="yes" id="lockYes">はい、施錠する</button></div>
+    <div class="msg" id="lockMsg"></div>
+  </div>
+</div>
+<div class="over" id="over" hidden role="alert"></div>
+<div class="nightv" id="nightv" hidden aria-label="夜の表示。タップするといつもの画面に戻ります">
+  <div><div class="nc" id="nClock"></div><div class="nr"><span id="nBatt"></span><span id="nDoor"></span></div><div class="nw" id="nWarn"></div><div class="nh">夜の表示です。タップすると3分間いつもの画面に戻ります</div></div>
+</div>
+<div class="offline" id="offline" hidden>Mac につながりません。電力モニターが動いているか確認してください</div>
+
+<script>
+(() => {
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = id => document.getElementById(id);
+const fmt = w => Math.round(w).toLocaleString('ja-JP');
+const p2 = n => String(n).padStart(2,'0');
+const hm = iso => { const d = new Date(iso); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const NS = 'http://www.w3.org/2000/svg';
+const el = (t,a,p) => { const e = document.createElementNS(NS,t); for (const k in a) e.setAttribute(k,a[k]); p.appendChild(e); return e; };
+
+/* ---------- 時計 ---------- */
+const WD = '日月火水木金土';
+function tick(){
+  const d = new Date();
+  $('clock').innerHTML = `${p2(d.getHours())}:${p2(d.getMinutes())}<span class="sec">:${p2(d.getSeconds())}</span>`;
+  $('date').textContent = `${d.getMonth()+1}月${d.getDate()}日（${WD[d.getDay()]}）`;
+}
+tick(); setInterval(tick, 1000);
+
+/* ---------- 電気の流れ ---------- */
+const svg = $('flowSvg');
+const HOUSE = {x:330,y:300};
+const NODES = {
+  solar:{x:150,y:150,c:'--sun',name:'太陽光'},
+  grid: {x:560,y:220,c:'--grid',name:'電力会社'},
+  batt: {x:145,y:384,c:'--batt',name:'蓄電池'},
+};
+const PATHS = {
+  solar:`M188,172 C 250,190 280,230 300,260`,
+  grid: `M520,230 C 470,240 430,270 390,290`,
+  batt: `M212,378 C 250,368 272,350 290,330`,
+};
+const lines = {};
+for (const k in PATHS){
+  el('path',{d:PATHS[k],fill:'none',stroke:css('--line'),'stroke-width':10,'stroke-linecap':'round'},svg);
+  const p = el('path',{d:PATHS[k],fill:'none',stroke:css(NODES[k].c),'stroke-width':4,'stroke-linecap':'round','stroke-dasharray':'2 18',opacity:0},svg);
+  lines[k] = {p, off:0};
+}
+const g = el('g',{transform:`translate(${HOUSE.x},${HOUSE.y})`},svg);
+// 家：屋根に太陽光パネル、窓の明かりは使っている電気の量、ドアの色は玄関の鍵の状態
+const HC = css('--home'), HN = css('--night'), HP = css('--panel');
+el('ellipse',{cx:0,cy:84,rx:120,ry:8,fill:css('--line'),opacity:.6},g);                       // 地面の影
+el('rect',{x:38,y:-62,width:16,height:34,rx:2,fill:HP,stroke:HC,'stroke-width':2.5},g);           // えんとつ
+el('rect',{x:-72,y:4,width:144,height:80,rx:4,fill:HP,stroke:HC,'stroke-width':2.5},g);            // 壁
+el('path',{d:'M-96,10 L0,-70 L96,10 Z',fill:HN,stroke:HC,'stroke-width':3,'stroke-linejoin':'round'},g); // 屋根
+// 屋根の左側（太陽側）にパネル
+const panelG = el('g',{},g);
+{
+  const A = [-96,10], V = [96,-80], L = Math.hypot(...V), u = [V[0]/L, V[1]/L];
+  const N = [0.64, 0.77];   // 屋根の内側向き
+  const P = (t, o) => [A[0] + V[0]*t + N[0]*o, A[1] + V[1]*t + N[1]*o];
+  const q = [P(.2,7), P(.82,7), P(.82,25), P(.2,25)];
+  el('polygon',{points:q.map(p=>p.join(',')).join(' '),fill:'#1d3557',stroke:'#6f8fbf','stroke-width':1.5,'stroke-linejoin':'round'},panelG);
+  for (const t of [.355,.51,.665]){ const a = P(t,7), b = P(t,25); el('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:'#6f8fbf','stroke-width':1},panelG); }
+  const m1 = P(.2,16), m2 = P(.82,16); el('line',{x1:m1[0],y1:m1[1],x2:m2[0],y2:m2[1],stroke:'#6f8fbf','stroke-width':1},panelG);
+  // 発電中に光が走る
+  window.__glint = el('polygon',{points:[P(.2,7),P(.3,7),P(.3,25),P(.2,25)].map(p=>p.join(',')).join(' '),fill:'#ffffff',opacity:0},panelG);
+  window.__P = P;
+}
+const wins = [-46, 46].map(x => {
+  const w = el('rect',{x:x-15,y:22,width:30,height:26,rx:3,fill:HC,opacity:.8},g);
+  el('path',{d:`M${x},22 V48 M${x-15},35 H${x+15}`,stroke:HP,'stroke-width':2.5},g);
+  return w;
+});
+const doorEl = el('path',{d:'M-13,84 V48 a13,13 0 0 1 26,0 V84 Z',fill:css('--mute'),stroke:HC,'stroke-width':2},g);
+el('circle',{cx:7,cy:68,r:2,fill:HN},g);
+const win = wins[0];
+// 天気のマーク（家の真上）
+const wxG = el('g',{transform:`translate(${HOUSE.x},${HOUSE.y-150})`},svg);
+const val = {}, nodeG = {};
+for (const k in NODES){
+  const n = NODES[k], c = css(n.c);
+  const ng = nodeG[k] = el('g',{transform:`translate(${n.x},${n.y})`},svg);
+  if (k==='solar'){
+    n.spin = el('g',{},ng);
+    for (let i=0;i<8;i++) el('line',{x1:0,y1:-30,x2:0,y2:-38,stroke:c,'stroke-width':3,'stroke-linecap':'round',transform:`rotate(${i*45})`},n.spin);
+    n.core = el('circle',{r:22,fill:c},ng);
+  } else if (k==='grid'){
+    n.tower = el('path',{d:'M-14,40 L0,-34 L14,40 M-22,-14 H22 M-18,6 H18',fill:'none',stroke:c,'stroke-width':3,'stroke-linecap':'round','stroke-linejoin':'round'},ng);
+  } else {
+    // 蓄電池は大きめに描き、残量%を中に大きく出す
+    n.body = el('rect',{x:-58,y:-32,width:110,height:64,rx:10,fill:css('--night'),stroke:c,'stroke-width':3.5},ng);
+    n.cap = el('rect',{x:53,y:-12,width:8,height:24,rx:3,fill:c},ng);
+    n.fill = el('rect',{x:-52,y:-26,width:0,height:52,rx:6,fill:c,opacity:.55},ng);
+    n.soc = el('text',{x:-3,y:12,'text-anchor':'middle','font-size':34,'font-weight':600,fill:css('--ink'),stroke:css('--night'),'stroke-width':4,'paint-order':'stroke','font-family':css('--f-num')},ng);
+  }
+  n.label = el('text',{x:0,y:k==='batt'?54:(k==='grid'?62:56),'text-anchor':'middle','font-size':k==='batt'?16:14,fill:css('--mute'),'font-family':css('--f-ja')},ng);
+  n.label.textContent = n.name;
+  val[k] = el('text',{x:0,y:k==='batt'?-46:-50,'text-anchor':'middle','font-size':40,'font-weight':600,fill:c,'font-family':css('--f-num'),stroke:css('--panel'),'stroke-width':5,'paint-order':'stroke'},ng);
+}
+
+let cur = {solar:0,home:0,grid:0,batt:0,soc:0}, target = {...cur}, hasSolar = false, hasBatt = false;
+function sub(k,w){
+  if (k==='solar') return w>5 ? `${fmt(w)} W` : '発電なし';
+  if (k==='grid')  return w>5 ? `買電 ${fmt(w)} W` : (w<-5 ? `売電 ${fmt(-w)} W` : '0 W');
+  return w>5 ? `充電 ${fmt(w)} W` : (w<-5 ? `放電 ${fmt(-w)} W` : '待機');
+}
+// 数字だけ大きく、「買電」「W」は小さく
+function setVal(k, s){
+  const v = val[k]; if (v.__s === s) return; v.__s = s; v.textContent = '';
+  const m = s.match(/^(\D*?)\s*([\d,]+)\s*W$/);
+  if (!m){ el('tspan',{'font-size':24,'font-weight':500},v).textContent = s; return; }
+  if (m[1]) el('tspan',{'font-size':22,'font-weight':500},v).textContent = m[1] + ' ';
+  el('tspan',{},v).textContent = m[2];
+  el('tspan',{'font-size':22,'font-weight':500},v).textContent = ' W';
+}
+let last = performance.now();
+function frame(t){
+  const dt = Math.min(.1,(t-last)/1000); last = t;
+  for (const k in cur) cur[k] += (target[k]-cur[k]) * Math.min(1, dt*2.2);
+  $('homeW').innerHTML = `${fmt(cur.home)}<small>W</small>`;
+  const selling = cur.grid < -5;
+  const gc = css(selling ? '--sell' : '--grid');
+  lines.grid.p.setAttribute('stroke', gc); val.grid.setAttribute('fill', gc); NODES.grid.tower.setAttribute('stroke', gc);
+  const flows = {solar: cur.solar, grid: cur.grid, batt: -cur.batt};
+  for (const k in lines){
+    const L = lines[k], w = flows[k], a = Math.abs(w);
+    L.p.setAttribute('opacity', a > 30 ? Math.min(1,.35 + a/2500) : 0);
+    L.p.setAttribute('stroke-width', 3 + Math.min(5, a/700));
+    L.off -= (w>=0?1:-1) * (20 + a/25) * dt;   // 電気が多いほど速く流れる
+    if (!reduce) L.p.setAttribute('stroke-dashoffset', L.off.toFixed(1));
+    setVal(k, sub(k, k==='batt'? cur.batt : (k==='grid'? cur.grid : cur.solar)));
+  }
+  if (!reduce) NODES.solar.spin.setAttribute('transform', `rotate(${(t/1000*6*(cur.solar>30?1:0.15))%360})`);
+  NODES.batt.fill.setAttribute('width', (104*Math.max(0,Math.min(100,cur.soc))/100).toFixed(1));
+  const bc = css(cur.soc <= 20 ? '--warn' : (cur.soc <= 35 ? '--sun' : '--batt'));
+  NODES.batt.fill.setAttribute('fill', bc); NODES.batt.body.setAttribute('stroke', bc); NODES.batt.cap.setAttribute('fill', bc);
+  if (!reduce && cur.batt > 30) NODES.batt.fill.setAttribute('opacity', (.45 + .2*Math.sin(t/500)).toFixed(2));   // 充電中はゆっくり明滅
+  else NODES.batt.fill.setAttribute('opacity', .55);
+  NODES.batt.soc.textContent = hasBatt ? `${Math.round(cur.soc)}%` : '';
+  const lit = Math.min(1, cur.home/1500);
+  wins.forEach((w,i) => w.setAttribute('opacity', (.25 + .55*lit + .12*Math.sin(t/(800+i*230))*lit).toFixed(2)));
+  if (cur.solar > 30 && !reduce){
+    const ph = (t/2600) % 1.6, a = Math.min(.82, Math.max(.2, ph*.7+.2)), P = window.__P;
+    window.__glint.setAttribute('points', [P(a-.06,7),P(a,7),P(a,25),P(a-.06,25)].map(p=>p.join(',')).join(' '));
+    window.__glint.setAttribute('opacity', ph < 1 ? (.35*Math.sin(ph*Math.PI)).toFixed(2) : 0);
+  } else window.__glint.setAttribute('opacity', 0);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function flowNote(pw){
+  const s = pw.solar_w||0, b = pw.batt_w||0, gr = pw.grid_w||0;
+  const parts = [];
+  if (s > 50) parts.push('太陽光で発電中');
+  if (b > 50) parts.push('蓄電池に充電中'); else if (b < -50) parts.push('蓄電池から使用中');
+  if (gr < -50) parts.push('余った電気を売っています'); else if (gr > 50) parts.push('電力会社から買っています');
+  return (parts.join('。') || '電気の出入りはほとんどありません') + (pw.batt_state ? `（蓄電池：${pw.batt_state}）` : '');
+}
+
+/* ---------- 部屋 ---------- */
+const C = 2*Math.PI*21;
+function comfort(t,h){
+  if (h != null && h >= 70) return ['湿気多め', '--grid'];
+  if (h != null && h <= 35) return ['乾燥ぎみ', '--warn'];
+  if (t >= 28) return ['暑い', '--warn'];
+  if (t <= 16) return ['寒い', '--grid'];
+  return ['快適', '--batt'];
+}
+const SRC = {Remo:'Remo', WoIOSensor:'SwitchBot 屋外', Meter:'SwitchBot', MeterPlus:'SwitchBot', 'Hub 2':'SwitchBot ハブ2', MeterPro:'SwitchBot', 'MeterPro(CO2)':'SwitchBot CO2'};
+let roomKey = '';
+function renderRooms(list, sbOk){
+  const box = $('rooms');
+  const key = list.map(r => r.room).join('|') + sbOk;
+  if (key !== roomKey){
+    roomKey = key;
+    box.classList.toggle('many', list.length > 4 && innerWidth >= 1150);
+    box.innerHTML = list.map((r,i) => `<div class="room" id="room${i}">
+      <div class="glow" style="animation-delay:${-i*1.5}s"></div>
+      <div class="name"><span>${esc(r.room)}</span><i>${esc(SRC[r.type]||'SwitchBot')}</i></div>
+      <div><div class="temp num"></div><div class="hum num"></div></div>
+      <svg class="ring" viewBox="0 0 52 52"><circle class="bg" cx="26" cy="26" r="21"/><circle class="fg" cx="26" cy="26" r="21" transform="rotate(-90 26 26)" stroke-dasharray="${C}" stroke-dashoffset="${C}"/></svg>
+      <span class="tag"></span><div class="ac"></div></div>`).join('')
+      + (sbOk ? '' : `<div class="hint">SwitchBot の温湿度計は、Mac で「SwitchBot設定.command」を開いてキーを保存すると、ここに並びます。</div>`);
+  }
+  list.forEach((r,i) => {
+    const e = $('room'+i); if (!e) return;
+    const [tag,cv] = comfort(r.temp_c, r.humidity), col = css(cv);
+    e.querySelector('.temp').innerHTML = r.temp_c == null ? '--' : `${Number(r.temp_c).toFixed(1)}<small>℃</small>`;
+    e.querySelector('.hum').innerHTML = r.humidity == null ? '' : `湿度 <b>${Math.round(r.humidity)}</b>%`;
+    e.querySelector('.fg').setAttribute('stroke-dashoffset', (C*(1-(r.humidity||0)/100)).toFixed(1));
+    const tg = e.querySelector('.tag'); tg.textContent = tag; tg.style.color = col; tg.style.background = `color-mix(in srgb, ${col} 14%, transparent)`;
+    e.querySelector('.glow').style.background = col;
+    e.classList.toggle('stale', !!(r.at && (Date.now() - new Date(r.at)) > 30*60*1000));
+    e.querySelector('.ring').style.visibility = r.humidity == null ? 'hidden' : '';
+    const ac = e.querySelector('.ac'), a = r.ac;
+    ac.classList.toggle('on', !!(a && a.on)); ac.classList.toggle('lan', !!(a && a.source === 'LAN')); ac.dataset.ip = (a && a.ip) || '';
+    ac.textContent = !a ? '' : (a.source === 'LAN'
+      ? (a.error ? 'エアコン 読めません' : (a.on ? `エアコン ${a.mode || '運転'}${a.set_c != null ? ' ' + a.set_c + '℃' : ''} 運転中${a.power_w ? ' ' + fmt(a.power_w) + 'W' : ''}` : 'エアコン 停止中'))
+      : `エアコン ${a.remo_state || ''}`);
+    ac.title = a && a.source !== 'LAN' ? 'Remo で最後に操作した状態です' : '';
+  });
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+/* ---------- 玄関 ---------- */
+// 玄関のロック。ツインロック（上・下の 2 台）はまとめて 1 枚に出し、両方閉まっているときだけ「施錠中」
+function shortNames(list){
+  const names = list.map(l => l.name || '');
+  if (names.length < 2) return names;
+  let p = names[0];
+  for (const n of names) while (p && !n.startsWith(p)) p = p.slice(0, -1);
+  return names.map(n => (n.slice(p.length).trim() || n));
+}
+function renderDoor(sb){
+  const d = $('door');
+  const locks = sb.locks || [];
+  d.classList.remove('open','none');
+  curLocks = locks;
+  if (!locks.length){
+    d.classList.add('none'); doorEl.setAttribute('fill', css('--mute'));
+    $('doorSt').textContent = sb.configured ? 'ロックなし' : '未設定';
+    $('doorSub').textContent = sb.configured ? (sb.error || 'SwitchBot にロックが見つかりません') : 'SwitchBot のキーを入れると表示されます';
+    $('doorWhen').textContent = ''; $('doorBatt').textContent = '';
+    return;
+  }
+  const allLocked = locks.every(l => l.state === 'locked');
+  const jammed = locks.some(l => l.state === 'jammed');
+  const opened = locks.some(l => l.door === 'opened');
+  const closed = locks.some(l => l.door === 'closed');
+  const sn = shortNames(locks);
+  doorEl.setAttribute('fill', css(allLocked ? '--lock' : '--warn'));
+  if (!allLocked) d.classList.add('open');
+  $('doorName').textContent = locks.length > 1 ? '玄関（ツインロック）' : (locks[0].name || '玄関');
+  $('doorSt').textContent = allLocked ? '施錠中' : (jammed ? 'ロック異常' : (locks.length > 1 && locks.some(l => l.state === 'locked') ? '一部解錠' : '解錠中'));
+  const each = locks.length > 1 ? locks.map((l,i) => `<span class="lk ${l.state === 'locked' ? 'on' : 'off'}">${esc(sn[i])} ${l.state === 'locked' ? '施錠' : (l.state === 'jammed' ? '異常' : '解錠')}</span>`).join('') : '';
+  $('doorSub').innerHTML = (each ? `<span class="lks">${each}</span>` : '')
+    + (allLocked ? '' : '<span class="tap">タップで施錠</span>');
+  const last = locks.filter(l => l.changed_at).sort((a,b) => a.changed_at < b.changed_at ? 1 : -1)[0];
+  $('doorWhen').textContent = last ? `${hm(last.changed_at)} に${last.state === 'locked' ? '施錠' : '解錠'}` : `${hm(locks[0].at)} 確認`;
+  $('doorBatt').textContent = locks.filter(l => l.battery != null).map((l,i) => `${locks.length > 1 ? sn[locks.indexOf(l)] + ' ' : '電池 '}${l.battery}%`).join('・') ;
+  if (locks.length > 1 && $('doorBatt').textContent) $('doorBatt').textContent = '電池 ' + $('doorBatt').textContent;
+}
+
+let curLocks = [], dlgTimer = null;
+function closeDlg(){ $('lockDlg').hidden = true; clearTimeout(dlgTimer); }
+$('door').addEventListener('click', () => {
+  if (!curLocks.length || curLocks.every(l => l.state === 'locked')) return;
+  $('lockQ').textContent = curLocks.length > 1 ? '玄関の鍵（上下とも）を施錠しますか？' : `${curLocks[0].name || '玄関'}を施錠しますか？`;
+  $('lockMsg').textContent = '';
+  $('lockYes').disabled = $('lockNo').disabled = false;
+  $('lockDlg').hidden = false;
+  clearTimeout(dlgTimer); dlgTimer = setTimeout(closeDlg, 30000);   // 30 秒操作がなければ閉じる
+});
+$('lockNo').addEventListener('click', () => { closeDlg(); $('lockNo').textContent = 'いいえ'; });
+$('lockDlg').addEventListener('click', e => { if (e.target.id === 'lockDlg') closeDlg(); });
+$('lockYes').addEventListener('click', async () => {
+  $('lockYes').disabled = $('lockNo').disabled = true;
+  $('lockMsg').textContent = '施錠しています…';
+  clearTimeout(dlgTimer);
+  try {
+    const r = await fetch('/api/ipad/lock', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({})});
+    const d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || '失敗しました');
+    $('lockMsg').textContent = d.all_locked ? '施錠しました' : '施錠の命令を送りました。反映まで少し待ってください';
+    load(); setTimeout(closeDlg, 1500);
+  } catch(e){
+    $('lockMsg').textContent = `施錠できませんでした：${e.message}`;
+    $('lockNo').disabled = false; $('lockNo').textContent = '閉じる';
+  }
+});
+
+/* ---------- 24 時間 ---------- */
+function renderSpark(s){
+  // 上：家で使った電気がどこから来たか（太陽光／蓄電池／買電）。下：余った電気の行き先（蓄電池に充電／売電）
+  const sp = $('spark'); sp.innerHTML = ''; const lb = $('sparkLbl'); lb.innerHTML = '';
+  const H = 100, W = 800, now = Date.now()/1000, x0 = s.start;
+  const X = t => (t - x0) / (now - x0) * W;
+  const m = k => new Map((s[k] || []).map(p => [p[0], p[1]]));
+  const S = m('solar'), G = m('grid'), Bt = m('batt'), Hm = m('home');
+  const ts = [...new Set([...G.keys(), ...S.keys()])].sort((a,b) => a-b);
+  const rows = ts.map(t => {
+    const sol = Math.max(0, S.get(t) || 0), g = G.get(t) || 0, b = Bt.get(t) || 0;
+    const buy = Math.max(0, g), sell = Math.max(0, -g), chg = Math.max(0, b), dis = Math.max(0, -b);
+    const home = Hm.has(t) ? Hm.get(t) : sol + buy + dis - sell - chg;
+    const self = Math.max(0, Math.min(sol, home - buy - dis));
+    return {t, up:[self, dis, buy], down:[chg, sell]};
+  });
+  const yrows = yday && yday.t ? yday.t.map((t, i) => {
+    const g = yday.grid[i], so = yday.solar[i], b = yday.batt[i];
+    if (g == null && so == null && b == null) return null;
+    const sol = Math.max(0, so || 0);
+    return {t: t + 86400 + yday.step / 2, up: Math.max(0, sol + (g || 0) - (b || 0)), dn: Math.max(0, -(g || 0)) + Math.max(0, b || 0)};
+  }).filter(r => r && r.t >= x0 && r.t <= now) : [];
+  const upMax = Math.max(500, ...rows.map(r => r.up[0]+r.up[1]+r.up[2]), ...yrows.map(r => r.up));
+  const dnMax = Math.max(300, ...rows.map(r => r.down[0]+r.down[1]), ...yrows.map(r => r.dn));
+  const Z = 6 + (H-12) * upMax/(upMax+dnMax), k = (H-12)/(upMax+dnMax);
+  for (let h = 0; h < 24; h += 6){
+    const d = new Date(now*1000); d.setHours(h,0,0,0); let t = d/1000; if (t > now) t -= 86400; if (t < x0) t += 86400;
+    if (t > now || X(t) > W-24) continue;
+    el('line',{x1:X(t),x2:X(t),y1:2,y2:H-2,stroke:css('--line'),'stroke-width':1,'vector-effect':'non-scaling-stroke'},sp);
+    const sn = document.createElement('span'); sn.style.left = Math.max(1.5, X(t)/W*100) + '%'; sn.textContent = `${h}時`; lb.appendChild(sn);
+  }
+  const band = (lo, hi, color, op) => {
+    if (!rows.length) return;
+    const top = rows.map(r => `${X(r.t).toFixed(1)},${hi(r).toFixed(1)}`), bot = rows.map(r => `${X(r.t).toFixed(1)},${lo(r).toFixed(1)}`).reverse();
+    el('path',{d:`M${top.join(' L')} L${bot.join(' L')} Z`,fill:css(color),opacity:op},sp);
+  };
+  const cu = (r, i) => r.up.slice(0, i).reduce((a,b) => a+b, 0);
+  const cd = (r, i) => r.down.slice(0, i).reduce((a,b) => a+b, 0);
+  [['--sun',.75],['--batt',.8],['--grid',.75]].forEach(([c,o], i) => band(r => Z - cu(r,i)*k, r => Z - cu(r,i+1)*k, c, o));
+  [['--batt',.4],['--sell',.75]].forEach(([c,o], i) => band(r => Z + cd(r,i)*k, r => Z + cd(r,i+1)*k, c, o));
+  el('line',{x1:0,x2:W,y1:Z,y2:Z,stroke:css('--mute'),'stroke-width':1,'vector-effect':'non-scaling-stroke',opacity:.6},sp);
+  // 昨日の同じ時刻（点線）：上＝使った電気、下＝余った電気
+  if (yrows.length > 1){
+    const yl = (f, op) => el('path',{d: 'M' + yrows.map(r => `${X(r.t).toFixed(1)},${f(r).toFixed(1)}`).join(' L'), fill:'none', stroke:css('--ink'),
+      'stroke-width':1.6, 'stroke-dasharray':'5 4', 'vector-effect':'non-scaling-stroke', opacity:op}, sp);
+    yl(r => Z - r.up*k, .8);
+    if (yrows.some(r => r.dn > 50)) yl(r => Z + r.dn*k, .5);
+  }
+  $('ydLeg').hidden = yrows.length < 2;
+  $('axDn').style.visibility = rows.some(r => r.down[0] + r.down[1] > 50) ? '' : 'hidden';
+  if (rows.length){
+    const lr = rows[rows.length-1];
+    const dot = el('circle',{cx:X(lr.t),cy:Z - (lr.up[0]+lr.up[1]+lr.up[2])*k,r:3.5,fill:css('--home')},sp);
+    if (!reduce) el('animate',{attributeName:'r',values:'3;6;3',dur:'2s',repeatCount:'indefinite'},dot);
+  }
+}
+
+/* ---------- 夜は太陽光のマークを月に（patch_sun_20261107） ---------- */
+function solarNight(night){
+  const n = NODES.solar, g = nodeG.solar; if (!n || !g) return;
+  if (!n.moon){ n.moon = el('path',{d:'M8,-18 A20,20 0 1 0 14,14 A16,16 0 1 1 8,-18 Z',fill:'#f3e3b0',transform:'scale(1.1)'},g); }
+  n.spin.style.display = n.core.style.display = night ? 'none' : '';
+  n.moon.style.display = night ? '' : 'none';
+}
+setInterval(() => { try { solarNight(sunDark()); } catch(e){} }, 60000);
+
+/* ---------- 天気 ---------- */
+let wxKind = '';
+function wxIcon(code, night){
+  if (code == null) return '';
+  if (code >= 95) return 'thunder';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+  if (code >= 51) return 'rain';
+  if (code === 45 || code === 48) return 'fog';
+  if (code === 3) return 'cloud';
+  if (code === 1 || code === 2) return night ? 'mooncloud' : 'suncloud';
+  return night ? 'moon' : 'sun';
+}
+function drawWx(kind, label){
+  const key = kind + label + sunLine(); if (key === wxKind) return; wxKind = key;
+  wxG.innerHTML = '';
+  el('circle',{r:40,fill:css('--night'),opacity:.55,stroke:css('--line'),'stroke-width':1.5},wxG);
+  const sun = css('--sun'), cl = '#c9d4e3', rain = css('--grid');
+  const anim = (e, attrs) => { if (!reduce) el('animateTransform', Object.assign({attributeName:'transform',repeatCount:'indefinite'}, attrs), e); };
+  const sunAt = (x,y,r) => { const sg = el('g',{transform:`translate(${x},${y})`},wxG); const rays = el('g',{},sg);
+    for (let i=0;i<8;i++) el('line',{x1:0,y1:-r-6,x2:0,y2:-r-12,stroke:sun,'stroke-width':3,'stroke-linecap':'round',transform:`rotate(${i*45})`},rays);
+    anim(rays,{type:'rotate',from:'0',to:'360',dur:'24s'}); el('circle',{r,fill:sun},sg); };
+  const moonAt = (x,y) => { const mg = el('g',{transform:`translate(${x},${y})`},wxG);
+    el('path',{d:'M8,-18 A20,20 0 1 0 14,14 A16,16 0 1 1 8,-18 Z',fill:'#f3e3b0'},mg);
+    [[24,-16],[30,6],[-24,-20]].forEach(([sx,sy],i) => { const st = el('circle',{cx:sx,cy:sy,r:1.8,fill:'#f3e3b0'},mg);
+      if (!reduce) el('animate',{attributeName:'opacity',values:'1;.2;1',dur:`${2+i}s`,repeatCount:'indefinite'},st); }); };
+  const cloudAt = (x,y,s=1,c=cl) => { const cg = el('g',{transform:`translate(${x},${y})`},wxG); const inner = el('g',{},cg);
+    el('path',{d:`M${-26*s},${12*s} a${12*s},${12*s} 0 0 1 ${2*s},${-24*s} a${17*s},${17*s} 0 0 1 ${31*s},${-6*s} a${13*s},${13*s} 0 0 1 ${12*s},${30*s} Z`,fill:c},inner);
+    anim(inner,{type:'translate',values:'-3 0;3 0;-3 0',dur:'8s'}); return cg; };
+  const fall = (sym, n, color) => { for (let i=0;i<n;i++){ const x = -16 + i*16;
+    const d = sym === 'rain' ? el('line',{x1:x,y1:20,x2:x-4,y2:30,stroke:color,'stroke-width':3,'stroke-linecap':'round'},wxG)
+                             : el('circle',{cx:x,cy:24,r:3,fill:'#ffffff'},wxG);
+    if (!reduce){ el('animateTransform',{attributeName:'transform',type:'translate',values:'0 -6;-3 14',dur:sym==='rain'?'0.9s':'2.4s',begin:`${i*0.3}s`,repeatCount:'indefinite'},d);
+      el('animate',{attributeName:'opacity',values:'0;1;0',dur:sym==='rain'?'0.9s':'2.4s',begin:`${i*0.3}s`,repeatCount:'indefinite'},d); } } };
+  if (kind === 'sun') sunAt(0,0,18);
+  else if (kind === 'moon') moonAt(0,0);
+  else if (kind === 'suncloud'){ sunAt(-12,-8,14); cloudAt(10,8,.9); }
+  else if (kind === 'mooncloud'){ moonAt(-10,-6); cloudAt(12,10,.9); }
+  else if (kind === 'cloud'){ cloudAt(-10,-6,.8,'#8a97a8'); cloudAt(8,4); }
+  else if (kind === 'rain'){ cloudAt(0,-6,1,'#9aa7b8'); fall('rain',3,rain); }
+  else if (kind === 'snow'){ cloudAt(0,-6,1,'#b8c3d2'); fall('snow',3); }
+  else if (kind === 'thunder'){ cloudAt(0,-6,1,'#7d8798'); const b = el('path',{d:'M2,12 L-6,28 L2,28 L-4,42 L10,22 L2,22 L8,12 Z',fill:sun},wxG);
+    if (!reduce) el('animate',{attributeName:'opacity',values:'1;1;.1;1;.1;1',dur:'3s',repeatCount:'indefinite'},b); }
+  else if (kind === 'fog'){ [-10,0,10].forEach((y,i) => { const l = el('line',{x1:-26,y1:y,x2:26,y2:y,stroke:cl,'stroke-width':4,'stroke-linecap':'round',opacity:.8},wxG);
+    anim(l,{type:'translate',values:`${i%2?-5:5} 0;${i%2?5:-5} 0;${i%2?-5:5} 0`,dur:'6s'}); }); }
+  const ly = kind==='rain'||kind==='snow'||kind==='thunder'?60:44;
+  if (label) el('text',{x:0,y:ly,'text-anchor':'middle','font-size':14,fill:css('--mute'),'font-family':css('--f-ja')},wxG).textContent = label;
+  el('text',{x:0,y:ly+18,'text-anchor':'middle','font-size':13,fill:css('--mute'),opacity:.9,'font-family':css('--f-ja')},wxG).textContent = sunLine();
+}
+function renderWx(fc, warns){
+  const today = new Date(); const iso = d => `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+  const tm = new Date(today); tm.setDate(today.getDate()+1);
+  $('wx').innerHTML = fc.filter(d => d.date >= iso(today)).slice(0,3).map(d => {
+    const lab = d.date === iso(today) ? '今日' : (d.date === iso(tm) ? 'あす' : `${+d.date.slice(8)}日`);
+    return `<div class="day"><span class="lbl">${lab}${d.rain_pct!=null?` ・ 雨${d.rain_pct}%`:''}</span><b>${esc(d.weather)}</b><span class="t num"><span class="lo">${Math.round(d.tmin)}</span> / <span class="hi">${Math.round(d.tmax)}</span>℃</span></div>`;
+  }).join('');
+  const td = fc.find(d => d.date === iso(today));
+  const night = sunDark(), sd = td || fc[0];   // 夜は日の入り〜日の出（patch_sun_20261107）
+  drawWx(sd ? wxIcon(sd.code, night) : (night ? 'moon' : 'sun'), sd ? `${td ? '今日' : sd.date.slice(5).replace('-', '/')} ${sd.weather}` : '');
+  solarNight(night);
+  const a = $('alert');
+  a.hidden = !warns.length; a.textContent = warns.map(w => w.name || w).join('・');
+}
+
+/* ---------- 使いすぎ・蓄電池の理由・昨日比・夜（patch_features_20261107） ---------- */
+function renderOver(gw, alarm){
+  const o = $('over');
+  const warn = alarm && gw != null && gw >= alarm * 0.8, crit = warn && gw >= alarm;
+  o.hidden = !warn; o.classList.toggle('crit', !!crit); document.body.classList.toggle('overcrit', !!crit);
+  if (warn) o.textContent = crit ? `⚠ 電気の使いすぎ注意　買電 ${fmt(gw)} W（警告ライン ${fmt(alarm)} W）`
+                                 : `▲ 警告ラインまであと ${fmt(alarm - gw)} W（いま買電 ${fmt(gw)} W）`;
+}
+function renderWhy(x){
+  const e = $('flowWhy'), r = x && x.reason;
+  e.hidden = !r; if (!r) return;
+  const ss = r.split('。').map(s => s.trim()).filter(Boolean);
+  e.innerHTML = `<b>${esc(x.name || '蓄電池')}</b>：<span class="w1">${esc(ss[0])}。</span><span class="w2">${ss.slice(1).map(s => esc(s) + '。').join('')}</span>`;
+}
+function renderCmp(t, c){
+  const y = c && c.yesterday;
+  const ids = {cGen:'gen_kwh', cUse:'use_kwh', cImp:'import_kwh', cExp:'export_kwh'};
+  for (const id in ids){
+    const k = ids[id], a = t[k], b = y && !y.partial ? y[k] : null;
+    if (a == null || b == null){ $(id).textContent = ''; continue; }
+    $(id).title = `昨日の同じ時刻までは ${(+b).toFixed(1)} kWh`;
+    const dl = a - b, good = (k === 'import_kwh' || k === 'use_kwh') ? dl < 0 : dl > 0;
+    $(id).innerHTML = `昨日比 <span class="${Math.abs(dl) < 0.05 ? '' : (good ? 'dn' : 'up')}">${dl >= 0 ? '+' : '−'}${Math.abs(dl).toFixed(1)}</span>`;
+  }
+}
+let lastD = null, nightCfg = {from:23, to:6}, nightWake = 0;
+function isNight(){
+  const h = new Date().getHours(), a = nightCfg.from, b = nightCfg.to;
+  if (a == null || b == null || a === b) return false;
+  return a > b ? (h >= a || h < b) : (h >= a && h < b);
+}
+function renderNight(){
+  const on = isNight() && Date.now() > nightWake, nv = $('nightv');
+  if (nv.hidden === !on) { if (!on) return; } else nv.hidden = !on;
+  if (!on) return;
+  const d = new Date();
+  $('nClock').textContent = `${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  const pw = lastD && lastD.power, locks = ((lastD && lastD.switchbot) || {}).locks || [];
+  $('nBatt').innerHTML = pw && pw.soc != null ? `蓄電池 <b>${Math.round(pw.soc)}%</b>` : '';
+  $('nDoor').innerHTML = locks.length ? (locks.every(l => l.state === 'locked') ? '玄関 <b>施錠中</b>' : '') : '';
+  const w = [];
+  if (locks.length && !locks.every(l => l.state === 'locked')) w.push('玄関の鍵が開いています');
+  if (!$('over').hidden) w.push($('over').textContent);
+  if (!$('offline').hidden) w.push($('offline').textContent);
+  $('nWarn').textContent = w.join('　');
+}
+$('nightv').addEventListener('click', () => { nightWake = Date.now() + 180000; $('nightv').hidden = true; });
+setInterval(renderNight, 1000);
+
+/* ---------- エアコン（流れ図の右下） ---------- */
+function renderAc(list){
+  const box = $('acChip'), ac = list.filter(a => a.source === 'LAN' && !a.error);
+  box.hidden = !ac.length; if (!ac.length) return;
+  box.innerHTML = ac.map(a => {
+    const cls = !a.on ? 'off' : (a.mode === '暖房' ? 'heat' : (a.mode === '冷房' || a.mode === '除湿' ? 'cool' : ''));
+    return `<div class="t">エアコン${a.room ? '（' + esc(a.room) + '）' : ''}</div>
+      <div class="m ${cls}">${a.on ? `${esc(a.mode || '運転中')}${a.set_c != null ? ' ' + a.set_c + '℃' : ''}` : '停止中'}</div>
+      ${a.power_w != null ? `<div class="w">${fmt(a.power_w)}<small>W</small></div>` : ''}
+      <div class="s">${a.today_kwh != null ? `今日 ${(+a.today_kwh).toFixed(1)} kWh` : ''}${a.room_c != null ? ` ・ 室温 ${a.room_c}℃` : ''}${a.out_c != null ? ` ・ 外 ${a.out_c}℃` : ''}</div>`;
+  }).join('<div style="height:6px"></div>');
+}
+
+/* ---------- 昨日の記録（下段の点線用、patch_compare_20261107） ---------- */
+let yday = null, ydayAt = 0;
+async function loadYday(){
+  ydayAt = Date.now();
+  try {
+    const r = await fetch(`/api/ipad/history?span=24h&end=${Math.floor(Date.now()/1000) - 86400}`, {cache:'no-store'});
+    yday = await r.json();
+    if (lastD) renderSpark(lastD.series);
+  } catch(e){ ydayAt = Date.now() - 540000; }   // 失敗したら 1 分後にもう一度
+}
+
+/* ---------- 取得 ---------- */
+let pageV = null, failures = 0, lastSpark = 0;
+const kwh = v => v == null ? '--' : `${(+v).toFixed(1)}<small>kWh</small>`;
+async function load(){
+  try {
+    const r = await fetch('/api/ipad', {cache:'no-store'});
+    const d = await r.json();
+    failures = 0;
+    const age = d.updated ? (Date.now() - new Date(d.updated)) / 60000 : 0;
+    $('offline').hidden = !(age > 5);
+    if (age > 5) $('offline').textContent = `電力の値が ${Math.round(age)} 分前から更新されていません`;
+    if (pageV !== null && d.page_v && d.page_v !== pageV) location.reload();   // 画面ファイルが更新されたら読み直す
+    pageV = d.page_v;
+    const pw = d.power;
+    hasSolar = pw.solar_w != null; hasBatt = pw.soc != null;
+    target = {solar: pw.solar_w||0, home: pw.home_w||0, grid: pw.grid_w||0, batt: pw.batt_w||0, soc: pw.soc||0};
+    nodeG.solar.style.display = hasSolar ? '' : 'none';
+    nodeG.batt.style.display = hasBatt ? '' : 'none';
+    NODES.batt.label.textContent = pw.remaining_wh != null ? `蓄電池  残り ${(pw.remaining_wh/1000).toFixed(1)}${pw.capacity_wh ? ' / ' + (pw.capacity_wh/1000).toFixed(1) : ''} kWh` : '蓄電池';  // patch_rated_20261107
+    { const ss = pw.solar_stats; NODES.solar.label.textContent = ss && ss.rated_w ? (ss.now_w > 30 ? `太陽光  最大${(ss.rated_w/1000).toFixed(1)}kWの ${ss.pct}%` : `太陽光  最大 ${(ss.rated_w/1000).toFixed(1)} kW`) : '太陽光'; }
+    const ex = d.external || {};
+    $('flowNote').textContent = flowNote(d.insight && d.insight.reason ? {...pw, batt_state: null} : pw) + (ex.power_w > 30 ? `（発電のうち外部機器 ${fmt(ex.power_w)} W）` : '');
+    renderWhy(d.insight);
+    renderOver(pw.grid_w, d.alarm_w);
+    renderAc(d.aircons || []);
+    renderPlugs(d.plugs);
+    lastD = d; if (d.night) nightCfg = d.night;
+    // 売電・買電のいまの量と 1 時間あたりの目安
+    const sb = $('sellbox'), gw = pw.grid_w || 0;
+    const m = d.money;   // patch_money_20261114
+    if (m){
+      const st = m.state, yen = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + fmt(Math.abs(v)), cls = v => v > 0 ? 'plus' : v < 0 ? 'minus' : '';
+      sb.hidden = false;
+      sb.classList.toggle('buy', st === 'buy'); sb.classList.toggle('none', st === 'none');
+      $('sellLbl').textContent = st === 'sell' ? '💰 売電中' : st === 'buy' ? '⚡ 買電中' : '売り買いなし';
+      $('sellW').innerHTML = `${fmt(Math.abs(gw))}<small>W</small>`;
+      $('sellP').textContent = st === 'buy' ? `× ${(+m.buy_price).toFixed(1)}円/kWh（${m.band || '買電'}）` : st === 'sell' ? `× ${m.sell_price}円/kWh（売電）` : `売 ${m.sell_price}円・買 ${(+m.buy_price).toFixed(1)}円/kWh`;
+      const yh = Math.round(m.yen_h);
+      $('sellY').innerHTML = st === 'none' ? '' : `<span class="${cls(yh)}">${yen(yh)}<small>円/時</small></span>`;
+      sLastM = m; renderSellT();   // patch_money_day_20261114
+    } else {
+    sb.hidden = Math.abs(gw) < 30;
+    sb.classList.toggle('buy', gw > 0);
+    $('sellLbl').textContent = gw < 0 ? '売電中' : '買電中';
+    $('sellW').innerHTML = `${fmt(Math.abs(gw))}<small>W</small>`;
+    $('sellY').textContent = gw < 0 && d.sell_price ? `1時間で約 ${Math.round(-gw/1000*d.sell_price)} 円` : '';
+    }
+    const t = d.today;
+    $('tGen').innerHTML = kwh(t.gen_kwh); $('tUse').innerHTML = kwh(t.use_kwh);
+    $('tImp').innerHTML = kwh(t.import_kwh); $('tExp').innerHTML = kwh(t.export_kwh);
+    $('tGenX').textContent = ex.today_kwh > 0.05 ? `うち外部 ${(+ex.today_kwh).toFixed(1)}kWh` : '';
+    renderCmp(t, d.compare);
+    $('tSelf').textContent = t.use_kwh ? `自給率 ${Math.round(Math.max(0, 1 - t.import_kwh/t.use_kwh)*100)}%` : '';
+    $('tBuyY').textContent = t.buy_yen > 0 ? `約 ${fmt(Math.max(0,t.buy_yen))} 円` : '';
+    $('tSellY').textContent = t.sell_yen != null ? `約 ${fmt(t.sell_yen)} 円` : '';
+    $('tSellY').innerHTML = (t.sell_yen != null ? `約 ${fmt(t.sell_yen)} 円` : '') + (d.month.export_kwh != null ? `<br>今月 ${(+d.month.export_kwh).toFixed(0)}kWh・約${fmt(d.month.sell_yen||0)}円` : '');
+    const rooms = [...(d.remo_rooms||[]), ...((d.switchbot||{}).rooms||[])].map(r => ({...r}));
+    (d.aircons || []).forEach((a, i) => {
+      const r = rooms.find(x => a.room && (x.room === a.room || x.name === a.room)) || (i === 0 && rooms.find(x => x.type === 'Remo'));
+      if (r) r.ac = a;
+    });
+    renderRooms(rooms, (d.switchbot||{}).configured);
+    renderDoor(d.switchbot || {});
+    renderNight();
+    if (Date.now() - ydayAt > 600000) loadYday();
+    if (Date.now() - lastSpark > 60000){ renderSpark(d.series); renderWx(d.forecast||[], d.warnings||[]); lastSpark = Date.now(); }
+  } catch(e){
+    if (++failures >= 3){ $('offline').hidden = false; $('offline').textContent = 'Mac につながりません。電力モニターが動いているか確認してください'; }
+  }
+}
+/* patch_money_day_20261114 日付をめくる */
+let mDay = 0, mDayD = null, mDayT = null;
+function mDayLabel(n){ if (!n) return '今日'; if (n === 1) return '昨日'; const x = new Date(); x.setDate(x.getDate() - n); return `${x.getMonth()+1}/${x.getDate()}(${'日月火水木金土'[x.getDay()]})`; }
+function mDayISO(n){ const x = new Date(); x.setDate(x.getDate() - n); return `${x.getFullYear()}-${String(x.getMonth()+1).padStart(2,'0')}-${String(x.getDate()).padStart(2,'0')}`; }
+function mDayData(today){ return !mDay ? (today || {}) : mDayD; }
+async function mGo(n, redraw){
+  mDay = Math.max(0, Math.min(400, n)); mDayD = null;
+  clearTimeout(mDayT); if (mDay) mDayT = setTimeout(() => mGo(0, redraw), 180000);   // 3 分たつと今日に戻る
+  redraw();
+  if (!mDay) return;
+  const want = mDay;
+  try { const j = await (await fetch('/api/money/day?date=' + mDayISO(mDay), {cache:'no-store'})).json(); if (want === mDay){ mDayD = j; redraw(); } } catch (e) {}
+}
+let sLastM = null;
+function renderSellT(){
+  const m = sLastM; if (!m) return;
+  const yen = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + fmt(Math.abs(v)), cls = v => v > 0 ? 'plus' : v < 0 ? 'minus' : '';
+  const lab = mDayLabel(mDay), t = mDayData(m.today);
+  $('sDate').textContent = lab; $('sNext').disabled = !mDay;
+  if (mDay && !mDayD) { $('sellT').innerHTML = `${lab}の収支 …`; return; }
+  if (mDay && (!mDayD.hours || mDayD.error)) { $('sellT').innerHTML = `${lab}の収支 <b>記録なし</b>`; return; }
+  $('sellT').innerHTML = `${lab}の収支 <b class="${cls(t.net || 0)}">${yen(t.net || 0)}円</b><br>売 +${fmt(t.sell_yen || 0)} ／ 買 −${fmt(t.buy_yen || 0)}円`;
+}
+$('sPrev').addEventListener('click', e => { e.stopPropagation(); mGo(mDay + 1, renderSellT); });
+$('sNext').addEventListener('click', e => { e.stopPropagation(); mGo(mDay - 1, renderSellT); });
+$('sDate').addEventListener('click', e => { e.stopPropagation(); if (mDay) mGo(0, renderSellT); });
+function renderPlugs(list){   // patch_plugs_ipad_20261114
+  const box = $('plugBox'); if (!box) return;
+  list = (list || []).filter(p => p.power_w != null);
+  box.hidden = !list.length; box.parentElement.classList.toggle('hasplug', !!list.length);
+  box.classList.toggle('many', list.length > 3);
+  if (!list.length) return;
+  box.innerHTML = '<div class="ph">🔌 プラグ（実測）</div>' + list.map(p => `<div class="pr"><span class="pn">${String(p.label || p.name).replace(/[<>&]/g, '')}</span><span class="pw num ${p.on ? '' : 'off'}">${p.on ? fmt(p.power_w) : 'オフ'}${p.on ? '<small>W</small>' : ''}</span><span class="pk">今日 ${(+(p.today_kwh || 0)).toFixed(2)} kWh</span></div>`).join('');
+}
+load(); setInterval(load, 10000);
+
+/* ---------- タップで広げる画面 ---------- */
+const flowEl = $('flow');
+function setFlowFull(on){ flowEl.classList.toggle('full', on); document.body.classList.toggle('flowfull', on); }
+flowEl.addEventListener('click', e => {
+  if (e.target.closest('#flowX')) { setFlowFull(false); return; }
+  if (e.target.closest('#sellbox')) { openDetail('trade'); return; }
+  if (e.target.closest('[data-node="batt"]')) { openDetail('batt'); return; }
+  if (!flowEl.classList.contains('full')) setFlowFull(true);
+});
+nodeG.batt.setAttribute('data-node','batt'); nodeG.batt.style.cursor = 'pointer';
+$('chartPanel').addEventListener('click', e => {
+  const lab = e.target.closest('.sum') && e.target.closest('span');
+  const i = lab ? [...$('chartPanel').querySelectorAll('.sum > span')].indexOf(lab) % 4 : -1;
+  openDetail(i === 2 || i === 3 ? 'trade' : 'mix');
+});
+
+const det = {tab:'mix', span:'24h', data:null, timer:null, end:null};
+const SPAN_S = {'1h':3600,'6h':21600,'24h':86400,'3d':259200,'7d':604800,'30d':2592000};
+const PREV_OFF = {'1h':86400,'6h':86400,'24h':86400,'3d':259200,'7d':604800,'30d':2592000};   // 1〜24時間は前日の同じ時間と比べる
+const PREV_NAME = {'1h':'前日','6h':'前日','24h':'前日','3d':'前の3日','7d':'前週','30d':'前の30日'};   // patch_compare_20261107
+const SPAN_NAME = {'1h':'直近1時間（1分ごと）','6h':'直近6時間（5分ごと）','24h':'直近24時間（10分ごと）','3d':'直近3日（30分ごと）','7d':'直近7日（1時間ごと）','30d':'直近30日（6時間ごと）'};
+function pressed(group, attr, val){ for (const b of $(group).querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset[attr] === val); }
+function openDetail(tab){
+  det.tab = tab || det.tab; pressed('dTabs','tab',det.tab); pressed('dSpans','span',det.span);
+  $('detail').hidden = false; $('dRead').hidden = true; loadDetail();
+  clearInterval(det.timer); det.timer = setInterval(() => { if (det.end == null) loadDetail(); }, 60000);
+}
+function closeDetail(){ $('detail').hidden = true; clearInterval(det.timer); }
+$('detailX').addEventListener('click', closeDetail);
+// 期間を前後に送る・日付を選ぶ
+function moveEnd(dir){
+  const now = Math.floor(Date.now()/1000), base = det.end || now;
+  let e = base + dir * SPAN_S[det.span];
+  det.end = e >= now - 60 ? null : e;
+  $('dRead').hidden = true; loadDetail();
+}
+$('dPrev').addEventListener('click', () => moveEnd(-1));
+$('dNext').addEventListener('click', () => moveEnd(1));
+$('dNow').addEventListener('click', () => { det.end = null; $('dRead').hidden = true; loadDetail(); });
+$('dDate').addEventListener('change', e => {
+  const v = e.target.value; if (!v) return;
+  const [y,m,dd] = v.split('-').map(Number);
+  const dayEnd = new Date(y, m-1, dd+1, 0, 0, 0) / 1000, now = Date.now()/1000;
+  if (SPAN_S[det.span] < 86400){ det.span = '24h'; pressed('dSpans','span','24h'); }   // 日付を選んだらその日 1 日分
+  det.end = dayEnd >= now ? null : Math.floor(dayEnd);
+  $('dRead').hidden = true; loadDetail();
+});
+$('dTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; det.tab = b.dataset.tab; pressed('dTabs','tab',det.tab); $('dRead').hidden = true; renderDetail(); });
+$('dSpans').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; det.span = b.dataset.span; pressed('dSpans','span',det.span); $('dRead').hidden = true; loadDetail(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeDetail(); setFlowFull(false); } });
+// 3 分さわらなければ、いつもの画面に戻る
+let idleT = null;
+const bump = () => { clearTimeout(idleT); idleT = setTimeout(() => { closeDetail(); setFlowFull(false); }, 180000); };
+document.addEventListener('pointerdown', bump); bump();
+
+async function loadDetail(){
+  try {
+    const r = await fetch(`/api/ipad/history?span=${det.span}${det.end ? `&end=${det.end}` : ''}`, {cache:'no-store'});
+    det.data = await r.json(); renderDetail();
+    const e0 = (det.end || Math.floor(Date.now()/1000)) - PREV_OFF[det.span], want = det.span + '|' + e0;
+    if (!det.prev || det.prevKey !== want){
+      try { det.prev = await (await fetch(`/api/ipad/history?span=${det.span}&end=${e0}`, {cache:'no-store'})).json(); det.prevKey = want; }
+      catch(e){ det.prev = null; }
+      renderDetail();
+    }
+  } catch(e){ $('dTot').innerHTML = '<div class="c"><div class="y">記録を読み込めませんでした</div></div>'; }
+}
+
+const TABS = {
+  mix: {title:'使った電気・余った電気',
+    up:[['self','--sun','太陽光（自家消費）'],['dis','--batt','蓄電池から'],['buy','--grid','買電']],
+    down:[['chg','--batt','蓄電池へ充電',.45],['sell','--sell','売電']]},
+  trade: {title:'電気の売り買い', up:[['buy','--grid','買電']], down:[['sell','--sell','売電']]},
+  batt: {title:'蓄電池の充電・放電', up:[['chg','--batt','充電']], down:[['dis','--sun','放電（家で使用）']], soc:true},
+};
+function detRows(d){
+  return d.t.map((t,i) => {
+    const g = d.grid[i], s = d.solar[i], b = d.batt[i];
+    const has = g != null || s != null || b != null;
+    const buy = Math.max(0, g || 0), sell = Math.max(0, -(g || 0)), chg = Math.max(0, b || 0), dis = Math.max(0, -(b || 0)), sol = Math.max(0, s || 0);
+    return {t, has, buy, sell, chg, dis, sol, self: Math.max(0, sol - sell - chg), soc: d.soc[i]};
+  });
+}
+const nice = v => { const p = Math.pow(10, Math.floor(Math.log10(v))); for (const m of [1,2,2.5,5,10]) if (m*p >= v) return m*p; return 10*p; };
+const kw = w => w >= 1000 ? `${(w/1000).toFixed(w >= 10000 ? 0 : 1)}kW` : `${Math.round(w)}W`;
+function fmtT(t, span){
+  const d = new Date(t*1000);
+  if (span === '1h' || span === '6h' || span === '24h') return `${d.getHours()}:${p2(d.getMinutes())}`;
+  return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}時`;
+}
+function renderDetail(){
+  const d = det.data; if (!d || !d.t) return;
+  const cfg = TABS[det.tab], rows = detRows(d), n = rows.length;
+  $('dTitle').textContent = cfg.title;
+  const f2 = t => { const x = new Date(t*1000); return `${x.getMonth()+1}/${x.getDate()} ${x.getHours()}:${p2(x.getMinutes())}`; };
+  $('dRange').textContent = `${f2(d.start)} 〜 ${det.end == null ? '今' : f2(d.end)}`;
+  $('dNext').disabled = det.end == null; $('dNow').disabled = det.end == null;
+  const today = new Date((det.end || Date.now()/1000) * 1000 - 1);
+  $('dDate').value = `${today.getFullYear()}-${p2(today.getMonth()+1)}-${p2(today.getDate())}`;
+  const svg = $('dSvg'); svg.innerHTML = '';
+  const box = $('dChart'); box.querySelectorAll('.ylab,.xlab').forEach(e => e.remove());
+  const W = 1000, H = 400;
+  const pok = det.prev && det.prev.t && det.prevKey && det.prevKey.startsWith(det.span + '|');
+  const prow = pok ? detRows(det.prev) : null;
+  const tot = (r, arr) => arr.reduce((a,[k]) => a + r[k], 0);
+  const upMax = Math.max(1, ...rows.map(r => tot(r, cfg.up)), ...(prow || []).map(r => tot(r, cfg.up)));
+  const dnMax = Math.max(0, ...rows.map(r => tot(r, cfg.down)), ...(prow || []).map(r => tot(r, cfg.down)));
+  const st = nice(Math.max(upMax, dnMax || 1) / 3);
+  const U = Math.ceil(upMax / st) * st, D = dnMax > 0 ? Math.ceil(dnMax / st) * st : 0;
+  const Z = H * U / (U + D), k = H / (U + D);
+  const ylab = (txt, y, cls='') => { const e = document.createElement('div'); e.className = 'ylab ' + cls; e.textContent = txt;
+    e.style.top = `calc(16px + (100% - 42px) * ${y/H})`; box.appendChild(e); };
+  for (let v = -D; v <= U + 1; v += st){
+    const y = Z - v*k;
+    el('line',{x1:0,x2:W,y1:y,y2:y,stroke:css(v === 0 ? '--mute' : '--line'),'stroke-width':1,'vector-effect':'non-scaling-stroke',opacity:v === 0 ? .8 : 1},svg);
+    ylab(v === 0 ? '0' : kw(Math.abs(v)), y);
+  }
+  // 時刻の目盛り
+  const xt = {'1h':600,'6h':3600,'24h':3*3600,'3d':12*3600,'7d':86400,'30d':5*86400}[det.span] || 3*3600;
+  const X = t => (t - d.start) / (d.end - d.start) * W;
+  const tz = new Date().getTimezoneOffset()*60;
+  for (let t = Math.ceil((d.start - tz) / xt) * xt + tz; t < d.end; t += xt){
+    const x = X(t); if (x < 20 || x > W - 20) continue;
+    el('line',{x1:x,x2:x,y1:0,y2:H,stroke:css('--line'),'stroke-width':1,'vector-effect':'non-scaling-stroke',opacity:.6},svg);
+    const e = document.createElement('div'); e.className = 'xlab'; e.style.left = `calc(56px + (100% - 72px) * ${x/W})`;
+    const dd = new Date(t*1000); e.textContent = xt >= 86400 ? `${dd.getMonth()+1}/${dd.getDate()}` : (xt >= 43200 ? `${dd.getMonth()+1}/${dd.getDate()} ${dd.getHours()}時` : (xt >= 3600 ? `${dd.getHours()}時` : `${dd.getHours()}:${p2(dd.getMinutes())}`));
+    box.appendChild(e);
+  }
+  // 棒（積み上げ）
+  const bw = W / n, gap = Math.min(bw * .18, 3);
+  rows.forEach((r,i) => {
+    if (!r.has) return;
+    const x = i * bw + gap/2, w = Math.max(.5, bw - gap);
+    let acc = 0;
+    for (const [key,c,,op] of cfg.up){ const h = r[key]*k; if (h > .05) el('rect',{x,width:w,y:Z - acc - h,height:h,fill:css(c),opacity:op||.85},svg); acc += h; }
+    acc = 0;
+    for (const [key,c,,op] of cfg.down){ const h = r[key]*k; if (h > .05) el('rect',{x,width:w,y:Z + acc,height:h,fill:css(c),opacity:op||.85},svg); acc += h; }
+  });
+  // 前の期間（点線）：棒の合計と同じ高さ
+  if (prow){
+    const pl = f => { let p = '', pen = false; prow.forEach((r,i) => { if (i >= n || !r.has){ pen = false; return; } p += `${pen ? 'L' : 'M'}${((i+.5)*bw).toFixed(1)},${f(r).toFixed(1)}`; pen = true; }); return p; };
+    const a = pl(r => Z - tot(r, cfg.up)*k);
+    if (a) el('path',{d:a,fill:'none',stroke:css('--ink'),'stroke-width':2,'stroke-dasharray':'7 5','vector-effect':'non-scaling-stroke',opacity:.8},svg);
+    if (cfg.down.length && D > 0){ const b = pl(r => Z + tot(r, cfg.down)*k); if (b) el('path',{d:b,fill:'none',stroke:css('--ink'),'stroke-width':2,'stroke-dasharray':'7 5','vector-effect':'non-scaling-stroke',opacity:.5},svg); }
+  }
+  // 蓄電池の残量（右の目盛り 0〜100%）
+  if (cfg.soc){
+    const sy = v => H - v/100*H;
+    const pts = rows.map((r,i) => r.soc == null ? null : `${(i+.5)*bw},${sy(r.soc)}`);
+    let dpath = '', pen = false;
+    pts.forEach(p => { if (!p){ pen = false; return; } dpath += (pen ? 'L' : 'M') + p; pen = true; });
+    el('path',{d:dpath,fill:'none',stroke:css('--ink'),'stroke-width':2.5,'vector-effect':'non-scaling-stroke','stroke-linejoin':'round'},svg);
+    [0,50,100].forEach(v => ylab(`${v}%`, sy(v), 'r'));
+    box.style.paddingRight = '48px';
+  } else box.style.paddingRight = '16px';
+  const cur = el('line',{x1:0,x2:0,y1:0,y2:H,stroke:css('--ink'),'stroke-width':1.5,'vector-effect':'non-scaling-stroke',opacity:0},svg);
+  det.cursor = cur; det.rows = rows; det.bw = bw; det.prevRows = prow;
+  // 合計
+  const T = d.totals || {}, kwh = v => v == null ? '--' : `${(+v).toFixed(1)}<small>kWh</small>`;
+  const card = (lab, val, sub, col) => `<div class="c"><div class="lbl">${lab}</div><div class="v num" style="color:var(${col})">${val}</div><div class="y num">${sub||''}</div></div>`;
+  const yen = v => v == null ? '' : `約 ${fmt(Math.max(0, v))} 円`;
+  let html = '';
+  if (det.tab === 'mix'){
+    const self = T.use_kwh ? Math.round(Math.max(0, 1 - (T.import_kwh||0)/T.use_kwh)*100) : null;
+    html = card('発電', kwh(T.gen_kwh), '', '--sun') + card('家で使った', kwh(T.use_kwh), self != null ? `自給率 ${self}%` : '', '--home')
+         + card('買電', kwh(T.import_kwh), '', '--grid') + card('売電', kwh(T.export_kwh), '', '--sell');
+  } else if (det.tab === 'trade'){
+    const net = (T.sell_yen ?? 0) - Math.max(0, T.buy_yen ?? 0);
+    html = card('買電', kwh(T.import_kwh), yen(T.buy_yen), '--grid') + card('売電', kwh(T.export_kwh), yen(T.sell_yen), '--sell')
+         + card('差し引き', `${net >= 0 ? '+' : '−'}${fmt(Math.abs(net))}<small>円</small>`, net >= 0 ? '売った方が多い' : '買った方が多い', net >= 0 ? '--sell' : '--grid');
+  } else {
+    const lastSoc = [...rows].reverse().find(r => r.soc != null);
+    html = card('充電', kwh(T.charge_kwh), '', '--batt') + card('放電', kwh(T.discharge_kwh), '', '--sun')
+         + card('いまの残量', lastSoc ? `${Math.round(lastSoc.soc)}<small>%</small>` : '--', '', '--ink');
+  }
+  // 前の期間の記録が 9 割以上あるときだけ合計を比べる（記録を始める前の期間と比べないため）
+  if (prow && prow.filter(r => r.has).length >= prow.length * 0.9){
+    // 前の期間との差（カードの下に 1 行）
+    const PT = det.prev.totals || {}, keys = {mix:['gen_kwh','use_kwh','import_kwh','export_kwh'], trade:['import_kwh','export_kwh'], batt:['charge_kwh','discharge_kwh']}[det.tab];
+    const tmp = document.createElement('div'); tmp.innerHTML = html;
+    [...tmp.children].forEach((c, i) => {
+      const key = keys[i]; if (!key || T[key] == null || PT[key] == null) return;
+      const dl = T[key] - PT[key], good = key === 'import_kwh' || key === 'use_kwh' ? dl < 0 : (key === 'gen_kwh' || key === 'export_kwh') ? dl > 0 : null;
+      c.insertAdjacentHTML('beforeend', `<div class="pc">${PREV_NAME[det.span]}比 <span class="${Math.abs(dl) < 0.05 || good == null ? '' : good ? 'dn' : 'up'}">${dl >= 0 ? '+' : '−'}${Math.abs(dl).toFixed(1)}kWh</span>（${PREV_NAME[det.span]} ${(+PT[key]).toFixed(1)}）</div>`);
+    });
+    html = tmp.innerHTML;
+  }
+  $('dTot').innerHTML = html;
+  $('dLeg').innerHTML = [...cfg.up, ...cfg.down].map(([,c,lab,op]) => `<span><i style="background:var(${c});opacity:${op||.85}"></i>${lab}</span>`).join('')
+    + (cfg.soc ? `<span><i style="background:var(--ink);height:3px"></i>残量（右の目盛り）</span>` : '')
+    + (prow ? `<span><i style="background:none;border-top:2px dashed var(--ink);height:0;width:16px;border-radius:0"></i>${PREV_NAME[det.span]}（点線）</span>` : '')
+    + `<span class="note">${det.end == null ? SPAN_NAME[det.span] : SPAN_NAME[det.span].replace('直近','')} ・ 上：${{mix:'家で使った',trade:'買電',batt:'充電'}[det.tab]}　下：${{mix:'余った',trade:'売電',batt:'放電'}[det.tab]} ・ グラフを触ると値が出ます</span>`;
+}
+// グラフを触った場所の値
+function readAt(ev){
+  const rows = det.rows; if (!rows) return;
+  const svg = $('dSvg'), rc = svg.getBoundingClientRect();
+  const fx = (ev.clientX - rc.left) / rc.width; if (fx < 0 || fx > 1) return;
+  const i = Math.min(rows.length - 1, Math.max(0, Math.floor(fx * rows.length))), r = rows[i], cfg = TABS[det.tab];
+  det.cursor.setAttribute('x1', (i+.5)*det.bw); det.cursor.setAttribute('x2', (i+.5)*det.bw); det.cursor.setAttribute('opacity', .7);
+  const rd = $('dRead'), step = det.data.step;
+  const lines = [...cfg.up, ...cfg.down].map(([key,c,lab]) => `<i style="background:var(${c})"></i>${lab} <b>${r.has ? kw(r[key]) : '--'}</b>`);
+  if (cfg.soc) lines.push(`残量 <b>${r.soc == null ? '--' : Math.round(r.soc) + '%'}</b>`);
+  const pr = det.prevRows && det.prevRows[i];
+  if (pr && pr.has){
+    const nm = {mix:['使った','余った'], trade:['買電','売電'], batt:['充電','放電']}[det.tab], sm = arr => arr.reduce((a,[k]) => a + pr[k], 0);
+    lines.push(`<span style="color:var(--mute)">${PREV_NAME[det.span]}の同じ時間：${nm[0]} <b>${kw(sm(cfg.up))}</b>・${nm[1]} <b>${kw(sm(cfg.down))}</b></span>`);
+  }
+  rd.innerHTML = `<div class="lbl">${fmtT(r.t, det.span)}〜${fmtT(r.t + step, det.span)} の平均</div>` + lines.join('<br>');
+  rd.hidden = false;
+  const bx = $('dChart').getBoundingClientRect(), px = ev.clientX - bx.left;
+  rd.style.left = (px > bx.width/2 ? px - rd.offsetWidth - 16 : px + 16) + 'px';
+}
+$('dChart').addEventListener('pointerdown', e => { readAt(e); $('dChart').setPointerCapture?.(e.pointerId); });
+$('dChart').addEventListener('pointermove', e => { if (e.buttons || e.pointerType !== 'mouse') readAt(e); });
+
+/* 画面を消さない（対応している iPad のみ。だめなときは iPad の設定で自動ロックを「なし」に） */
+async function keepAwake(){ try { await navigator.wakeLock?.request('screen'); } catch(e){} }
+keepAwake();
+document.addEventListener('visibilitychange', () => { if (!document.hidden){ keepAwake(); load(); } });
+document.addEventListener('click', keepAwake);
+})();
+</script>
+<script>/* patch_aircon_20261107: エアコン表示を押すと詳細画面へ */
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('#acChip, .room .ac.on, .room .ac.lan, #ac, .pill.ac');
+  if (!t) return;
+  e.stopPropagation(); e.preventDefault();
+  const ip = t.dataset && t.dataset.ip;
+  location.href = '/aircon' + (ip ? '?ip=' + encodeURIComponent(ip) : '');
+}, true);
+</script>
+<!-- patch_bill_20261107 -->
+<!-- patch_refresh_20261112: 右下の更新ボタン -->
+<button id="rfBtn" aria-label="最新に更新" title="最新に更新" onclick="this.classList.add('spin');setTimeout(function(){location.reload()},250)"
+ style="position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:90;width:42px;height:42px;border-radius:50%;border:1px solid rgba(127,127,127,.35);background:rgba(127,127,127,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:inherit;font:600 20px -apple-system,sans-serif;line-height:1;cursor:pointer;opacity:.75;display:flex;align-items:center;justify-content:center;padding:0">↻</button>
+<style>#rfBtn:hover{opacity:1}#rfBtn.spin{animation:rfspin .6s linear infinite}@keyframes rfspin{to{transform:rotate(360deg)}}@media print{#rfBtn{display:none}}</style>
+</body>
+</html>

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d1219">
+<title>期間の買電と売電</title>
+<style>
+/* 期間を選んだ買電・売電の合計と積み上げ（/api/range）。買電と売電は別々の期間を選べる */
+:root{
+  color-scheme: dark;
+  --bg:#0d1219; --panel:#161d28; --panel2:#1d2633; --line:#28344a; --ink:#e9eef4; --mute:#8a97a9;
+  --buy:#6aa8ff; --sell:#c99bff; --warn:#f4b544;
+  --num:"SF Pro Rounded","SF Pro Display",-apple-system,"Helvetica Neue",sans-serif;
+}
+@media (prefers-color-scheme: light){
+  :root{ color-scheme: light; --bg:#f2f3f6; --panel:#fff; --panel2:#f2f4f8; --line:#dfe3ea; --ink:#121821; --mute:#687385;
+    --buy:#2f6fd8; --sell:#8a4fd8; --warn:#b87400; }
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;-webkit-tap-highlight-color:transparent}
+.num{font-family:var(--num);font-variant-numeric:tabular-nums}
+.wrap{max-width:1100px;margin:0 auto;display:grid;gap:12px;
+  padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.top{display:flex;align-items:center;gap:10px}
+.back{font:700 16px -apple-system,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px;text-decoration:none}
+h1{font-size:20px;margin:0;font-weight:800}
+.top .meta{margin-left:auto;font-size:12px;color:var(--mute)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:12px}
+.card{background:var(--panel);border-radius:20px;padding:16px;min-width:0}
+.card h2{font-size:17px;margin:0 0 10px;font-weight:800;display:flex;align-items:center;gap:8px}
+.card h2 i{width:12px;height:12px;border-radius:4px;display:inline-block;background:var(--c)}
+.dates{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dates input{font:600 16px -apple-system,sans-serif;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:7px 6px;min-width:0;flex:1 1 0;width:0}
+.dates span{color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}
+.chips button{font:600 13px -apple-system,sans-serif;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:99px;padding:6px 11px;cursor:pointer}
+.chips button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tot{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.tot .k{font-size:12px;color:var(--mute)}
+.tot .v{font-size:clamp(28px,7vw,40px);font-weight:700;line-height:1.1;color:var(--c)}
+.tot .v.y{color:var(--ink)}
+.tot .v small{font-size:.42em;color:var(--mute);margin-left:2px;font-weight:600}
+.tot .s{font-size:12px;color:var(--mute);margin-top:2px;line-height:1.5}
+.chart{position:relative;margin-top:12px;touch-action:pan-y}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{font:12px -apple-system,sans-serif;fill:var(--mute)}
+@media (max-width:600px){.chart text{font-size:17px}}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);font-size:12px;font-weight:600;border-radius:8px;padding:4px 8px;white-space:nowrap;transform:translateX(-50%)}
+.note{font-size:12px;color:var(--mute);line-height:1.7;margin:8px 0 0}
+.note.w{color:var(--warn)}
+details{margin-top:8px;font-size:13px}
+summary{cursor:pointer;color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+td{padding:5px 4px;border-bottom:1px solid var(--line)}
+td.r{text-align:right;white-space:nowrap}
+.err{color:var(--warn);font-size:13px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><a class="back" href="/">‹ 戻る</a><h1>期間の買電・売電</h1><span class="meta" id="meta"></span></div>
+  <div class="grid2">
+    <section class="card" id="buy" style="--c:var(--buy)"></section>
+    <section class="card" id="sell" style="--c:var(--sell)"></section>
+  </div>
+  <p class="note">買電と売電は検針の日が違うことがあるので、それぞれ別に期間を選べます。両方の日を含めて集計します。選んだ期間はこの端末に覚えておきます。</p>
+</div>
+<script>
+const KINDS = {buy: {name: '買電', verb: '買った電気'}, sell: {name: '売電', verb: '売った電気'}};
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const addMonths = (d, n) => { const t = new Date(d.getFullYear(), d.getMonth() + n, 1);
+  t.setDate(Math.min(d.getDate(), new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate())); return t; };
+const fmt = (v, k = 1) => v == null ? '–' : v.toLocaleString('ja-JP', {minimumFractionDigits: k, maximumFractionDigits: k});
+const md = s => { const d = parse(s); return (d.getMonth() + 1) + '/' + d.getDate(); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+let meter = null;
+
+function presets() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const out = [];
+  if (meter) {
+    const last = parse(meter.last);
+    out.push(['今回の検針期間', last, today]);
+    out.push(['前回の検針期間', addMonths(last, -1), addDays(last, -1)]);
+  }
+  const m0 = new Date(today.getFullYear(), today.getMonth(), 1);
+  out.push(['今月', m0, today]);
+  out.push(['先月', new Date(today.getFullYear(), today.getMonth() - 1, 1), addDays(m0, -1)]);
+  out.push(['7日', addDays(today, -6), today]);
+  out.push(['30日', addDays(today, -29), today]);
+  return out.map(([l, a, b]) => [l, iso(a), iso(b)]);
+}
+
+function load(kind) {
+  try { const v = JSON.parse(localStorage.getItem('range_' + kind)); if (v && v.start && v.end) return v; } catch (e) {}
+  return null;
+}
+function save(kind, v) { try { localStorage.setItem('range_' + kind, JSON.stringify(v)); } catch (e) {} }
+
+function build(kind) {
+  const el = document.getElementById(kind);
+  el.innerHTML = `<h2><i></i>${KINDS[kind].name}</h2>
+    <div class="dates"><input type="date" class="a" aria-label="${KINDS[kind].name}の開始日"><span>〜</span><input type="date" class="b" aria-label="${KINDS[kind].name}の終了日"></div>
+    <div class="chips"></div>
+    <div class="tot">
+      <div><div class="k">${KINDS[kind].verb}</div><div class="v num kwh">…</div><div class="s s1"></div></div>
+      <div><div class="k yk">${kind === 'sell' ? '売電の収入' : '電気代の目安'}</div><div class="v y num yen">–</div><div class="s s2"></div></div>
+    </div>
+    <div class="chart"><svg viewBox="0 0 600 270" role="img" aria-label="${KINDS[kind].name}の積み上げ"></svg><div class="tip" hidden></div></div>
+    <div class="notes"></div>
+    <details><summary>区切りごとの量</summary><table></table></details>
+    <div class="err" hidden></div>`;
+  const a = el.querySelector('.a'), b = el.querySelector('.b');
+  const v = load(kind) || {start: presets()[0][1], end: presets()[0][2]};
+  a.value = v.start; b.value = v.end;
+  const go = () => { if (a.value && b.value) { save(kind, {start: a.value, end: b.value}); run(kind); } };
+  a.addEventListener('change', go); b.addEventListener('change', go);
+  el.querySelector('.chips').addEventListener('click', e => {
+    const btn = e.target.closest('button'); if (!btn) return;
+    a.value = btn.dataset.a; b.value = btn.dataset.b; go();
+  });
+}
+
+function chips(kind) {
+  const el = document.getElementById(kind);
+  const a = el.querySelector('.a').value, b = el.querySelector('.b').value;
+  el.querySelector('.chips').innerHTML = presets().map(([l, x, y]) =>
+    `<button data-a="${x}" data-b="${y}" aria-pressed="${x === a && y === b}">${l}</button>`).join('');
+}
+
+async function run(kind) {
+  const el = document.getElementById(kind);
+  const a = el.querySelector('.a').value, b = el.querySelector('.b').value;
+  chips(kind);
+  const err = el.querySelector('.err');
+  try {
+    const r = await fetch(`/api/range?kind=${kind}&start=${a}&end=${b}`, {cache: 'no-store'}).then(r => r.json());
+    if (r.error) throw new Error(r.error);
+    if (r.meter && !meter) { meter = r.meter; chips('buy'); chips('sell'); }
+    err.hidden = true;
+    render(kind, r);
+  } catch (e) {
+    err.hidden = false; err.textContent = '読み込めません: ' + e.message;
+  }
+}
+
+function render(kind, r) {
+  const el = document.getElementById(kind);
+  const days = Math.round((parse(r.end) - parse(r.start)) / 864e5) + 1;
+  el.querySelector('.kwh').innerHTML = `${fmt(r.kwh)}<small>kWh</small>`;
+  el.querySelector('.s1').textContent = `${md(r.start)}〜${md(r.end)}（${days}日間）` + (r.running ? '・集計中' : '');
+  const notes = [];
+  if (kind === 'sell') {
+    el.querySelector('.yen').innerHTML = `${r.yen.toLocaleString()}<small>円</small>`;
+    el.querySelector('.s2').textContent = `${r.price}円/kWh で計算`;
+  } else {
+    const bill = r.bill ? r.bill.total : null;
+    el.querySelector('.yen').innerHTML = bill == null ? '–' : `${bill.toLocaleString()}<small>円</small>`;
+    el.querySelector('.s2').innerHTML = `この期間を1回の請求として（基本料金込み・${esc(r.bill ? r.bill.plan : '')}）<br>基本料金を除いた分 ${r.yen.toLocaleString()}円`;
+    if (days < 25 || days > 35) notes.push('期間が1か月ではないので、電気代は基本料金1か月分を含めた目安です。');
+  }
+  const df = r.data_from ? r.data_from.slice(0, 10) : null;
+  if (!r.data_from || r.hours_covered === 0) notes.push('この期間の記録がありません。');
+  else if (r.partial_before) notes.push(`記録は ${md(df)} からです。それより前の分は入っていません。`);
+  else if (r.hours_elapsed - r.hours_covered > 2) notes.push(`記録の抜けが約${r.hours_elapsed - r.hours_covered}時間あります。`);
+  el.querySelector('.notes').innerHTML = notes.map(n => `<p class="note w">${esc(n)}</p>`).join('');
+  draw(el, r);
+  el.querySelector('table').innerHTML = r.points.filter(p => p[1] != null).map(p => {
+    const d = new Date(p[0] * 1000);
+    const lab = r.step === 'hour' ? `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}時` : `${d.getMonth() + 1}/${d.getDate()}`;
+    return `<tr><td>${lab}</td><td class="r num">${fmt(p[1])} kWh</td><td class="r num" style="color:var(--mute)">計 ${fmt(p[2])}</td></tr>`;
+  }).reverse().join('');
+}
+
+/* 日の出・日の入り（dashboard.html と同じ計算。場所は /api/place） */
+function sunHM(x){ return x.getHours() + ':' + String(x.getMinutes()).padStart(2, '0'); }
+function sunTimes(d){ d = d || new Date(); var P = window.__place || {}, lat = P.lat || 35.69, lon = P.lon || 139.75, R = Math.PI / 180;
+  var noon = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
+  var n = Math.round(noon.getTime() / 86400000 + 2440587.5 - 2451545.0 + 0.0008);
+  var Js = n - lon / 360, M = (357.5291 + 0.98560028 * Js) % 360;
+  var C = 1.9148 * Math.sin(M * R) + 0.02 * Math.sin(2 * M * R) + 0.0003 * Math.sin(3 * M * R);
+  var L = (M + C + 180 + 102.9372) % 360, Jt = 2451545 + Js + 0.0053 * Math.sin(M * R) - 0.0069 * Math.sin(2 * L * R);
+  var sd = Math.sin(L * R) * Math.sin(23.4397 * R), cd = Math.cos(Math.asin(sd));
+  var w = Math.acos((Math.sin(-0.833 * R) - Math.sin(lat * R) * sd) / (Math.cos(lat * R) * cd)) / R;
+  var t = function (J) { return new Date((J - 2440587.5) * 86400000); };
+  return {rise: t(Jt - w / 360), set: t(Jt + w / 360)}; }
+window.__place = null;
+
+function nice(v) {
+  if (v <= 0) return 1;
+  const e = Math.pow(10, Math.floor(Math.log10(v))), f = v / e;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e;
+}
+
+function draw(el, r) {
+  const svg = el.querySelector('svg'), tip = el.querySelector('.tip');
+  const W = 600, L = 44, R = 10, T = 12, H1 = 170, G = 22, H2 = 50;   // 上: 積み上げ / 下: 区切りごと
+  const pts = r.points, n = pts.length;
+  const cw = (W - L - R) / n;
+  const done = pts.map((p, i) => [p, i]).filter(q => q[0][2] != null);   // [点, 位置]
+  const ymax = nice(Math.max(1, ...done.map(q => q[0][2])) / 4) * 4;
+  const bmax = Math.max(0.1, ...done.map(q => q[0][1]));
+  const x = i => L + cw * (i + 1);                     // 区切りの終わり（そこまでの合計）
+  const y = v => T + H1 - v / ymax * H1;
+  const by = T + H1 + G + H2;
+  let s = '';
+  for (let k = 0; k <= 4; k++) {
+    const v = ymax / 4 * k;
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>`;
+    s += `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(v, v < 10 && ymax < 10 ? 1 : 0)}</text>`;
+  }
+  // 積み上げ（面と線）。始まりは 0
+  if (done.length) {
+    const x0 = L + cw * done[0][1];
+    let d = `M${x0},${y(0)}`;
+    // 集計中の区切りは、いまの時刻の位置で止める
+    const stepS = r.step === 'hour' ? 3600 : 86400;
+    const xe = j => { const [p, i] = done[j];
+      return (r.running && j === done.length - 1) ? L + cw * (i + Math.min(1, Math.max(.05, (Date.now() / 1000 - p[0]) / stepS))) : x(i); };
+    done.forEach((q, j) => d += ` L${xe(j)},${y(q[0][2])}`);
+    s += `<path d="${d} L${xe(done.length - 1)},${y(0)} Z" fill="var(--c)" opacity=".18"/>`;
+    s += `<path d="${d}" fill="none" stroke="var(--c)" stroke-width="2.5" stroke-linejoin="round"/>`;
+    const li = done.length - 1;
+    s += `<circle cx="${xe(li)}" cy="${y(done[li][0][2])}" r="4" fill="var(--c)"/>`;
+  }
+  // 1時間ごとのときは、日の出・日の入りの線と夜の網掛け
+  if (r.step === 'hour') {
+    const ts = pts[0][0], te = ts + n * 3600;
+    const sx = t => L + (t - ts) / 3600 * cw;
+    for (let d = new Date(ts * 1000 - 864e5); d.getTime() / 1000 < te + 864e5; d = addDays(d, 1)) {
+      const st = sunTimes(d), rise = st.rise / 1000, set = st.set / 1000, next = sunTimes(addDays(d, 1)).rise / 1000;
+      const a = Math.max(ts, set), b = Math.min(te, next);
+      if (b > a) s += `<rect x="${sx(a)}" y="${T}" width="${sx(b) - sx(a)}" height="${by - T}" fill="var(--mute)" opacity=".09"/>`;
+      for (const [t, lab] of [[rise, n > 30 ? '出' : '日の出 '], [set, n > 30 ? '入' : '日の入り ']]) {
+        if (t < ts || t > te) continue;
+        s += `<line x1="${sx(t)}" x2="${sx(t)}" y1="${T}" y2="${by}" stroke="var(--warn)" stroke-dasharray="4 3" opacity=".8"/>`;
+        s += `<text x="${sx(t) + 3}" y="${T + 10}" style="fill:var(--warn)">${lab}${sunHM(new Date(t * 1000))}</text>`;
+      }
+    }
+  }
+  // 区切りごと（棒）
+  s += `<line x1="${L}" x2="${W - R}" y1="${by}" y2="${by}" stroke="var(--line)"/>`;
+  s += `<text x="${L - 6}" y="${by - H2 + 8}" text-anchor="end">${fmt(bmax, bmax < 10 ? 1 : 0)}</text>`;
+  pts.forEach((p, i) => {
+    if (p[1] == null) return;
+    const h = p[1] / bmax * H2;
+    s += `<rect x="${L + cw * i + cw * .15}" y="${by - h}" width="${Math.max(1, cw * .7)}" height="${h}" rx="${Math.min(3, cw * .2)}" fill="var(--c)" opacity=".55"/>`;
+  });
+  // 目盛り（日付・時刻）
+  const every = Math.max(1, Math.ceil(n / 7));
+  pts.forEach((p, i) => {
+    if (i % every) return;
+    const d = new Date(p[0] * 1000);
+    const lab = r.step === 'hour' ? (d.getHours() === 0 ? `${d.getMonth() + 1}/${d.getDate()}` : `${d.getHours()}時`) : `${d.getMonth() + 1}/${d.getDate()}`;
+    s += `<text x="${L + cw * (i + .5)}" y="${by + 16}" text-anchor="middle">${lab}</text>`;
+  });
+  s += `<line class="cur" x1="0" x2="0" y1="${T}" y2="${by}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/>`;
+  s += `<rect class="hit" x="${L}" y="0" width="${W - L - R}" height="${by + 20}" fill="transparent"/>`;
+  svg.innerHTML = s;
+  const cur = svg.querySelector('.cur');
+  const show = ev => {
+    const bx = svg.getBoundingClientRect(), e = ev.touches ? ev.touches[0] : ev;
+    const sx = (e.clientX - bx.left) / bx.width * W;
+    const i = Math.max(0, Math.min(n - 1, Math.floor((sx - L) / cw)));
+    const p = pts[i];
+    if (p[1] == null) { tip.hidden = true; cur.setAttribute('visibility', 'hidden'); return; }
+    const d = new Date(p[0] * 1000);
+    const lab = r.step === 'hour' ? `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}時台` : `${d.getMonth() + 1}/${d.getDate()}`;
+    tip.textContent = `${lab}  ${fmt(p[1])} kWh・累計 ${fmt(p[2])} kWh`;
+    const cx = L + cw * (i + .5);
+    cur.setAttribute('x1', cx); cur.setAttribute('x2', cx); cur.setAttribute('visibility', 'visible');
+    tip.style.left = Math.max(90, Math.min(bx.width - 90, cx / W * bx.width)) + 'px';
+    tip.hidden = false;
+  };
+  const hide = () => { tip.hidden = true; cur.setAttribute('visibility', 'hidden'); };
+  const hit = svg.querySelector('.hit');
+  hit.addEventListener('pointermove', show); hit.addEventListener('pointerdown', show);
+  hit.addEventListener('pointerleave', hide);
+}
+
+build('buy'); build('sell');
+fetch('/api/place', {cache: 'no-store'}).then(r => r.json()).then(p => { if (p && p.lat) { window.__place = p; run('buy'); run('sell'); } }).catch(() => {});
+fetch('/api/bill/meter', {cache: 'no-store'}).then(r => r.json()).then(m => { if (m && m.last) meter = m; }).catch(() => {})
+  .finally(() => {
+    // 検針日が分かってから既定の期間（今回の検針期間）を決め直す
+    for (const k of ['buy', 'sell']) {
+      if (!load(k) && meter) { const p = presets()[0]; const el = document.getElementById(k); el.querySelector('.a').value = p[1]; el.querySelector('.b').value = p[2]; }
+      run(k);
+    }
+  });
+setInterval(() => { if (!document.hidden) { run('buy'); run('sell'); } }, 5 * 60 * 1000);
+document.getElementById('meta').textContent = '';
+</script>
+<!-- patch_refresh_20261112: 右下の更新ボタン -->
+<button id="rfBtn" aria-label="最新に更新" title="最新に更新" onclick="this.classList.add('spin');setTimeout(function(){location.reload()},250)"
+ style="position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:90;width:42px;height:42px;border-radius:50%;border:1px solid rgba(127,127,127,.35);background:rgba(127,127,127,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:inherit;font:600 20px -apple-system,sans-serif;line-height:1;cursor:pointer;opacity:.75;display:flex;align-items:center;justify-content:center;padding:0">↻</button>
+<style>#rfBtn:hover{opacity:1}#rfBtn.spin{animation:rfspin .6s linear infinite}@keyframes rfspin{to{transform:rotate(360deg)}}@media print{#rfBtn{display:none}}</style>
+</body>
+</html>

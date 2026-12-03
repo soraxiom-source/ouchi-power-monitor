@@ -1,0 +1,1114 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>おうちのエネルギー</title>
+<script>
+/* patch_unify_20261107: タッチ画面の iPad（Safari は Mac と名乗る）なら iPad の画面へ。?view=mac で Mac の画面のまま */
+(function(){ try {
+  if (new URLSearchParams(location.search).get("view")) return;
+  var ua = navigator.userAgent;
+  if (/iPhone|iPod|Android.+Mobile/.test(ua)) location.replace("/iphone");
+  else if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) location.replace("/ipad");
+} catch (e) {} })();
+</script>
+<style>
+:root{
+  color-scheme: light;
+  --bg:#f4f4f2; --card:#fcfcfb; --line:#e4e3df; --grid:#ecebe7;
+  --text:#0b0b0b; --text2:#52514e; --muted:#8a8984;
+  --gen:#1baf7a; --use:#6250d6; --bat:#eda100;
+  --buy:#eb6834; --sell:#2a78d6; --buy-soft:rgba(235,104,52,.14); --sell-soft:rgba(42,120,214,.12);
+  --warn:#c98500; --crit:#d03b3b; --good:#1a8a4a;
+  --tab:#ecebe7; --tab-on:#fcfcfb;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --bg:#111110; --card:#1a1a19; --line:#2c2c2a; --grid:#262624;
+    --text:#f0efec; --text2:#c3c2b7; --muted:#8f8e88;
+    --gen:#199e70; --use:#9085e9; --bat:#c98500; --buy:#d95926; --sell:#3987e5; --buy-soft:rgba(217,89,38,.22); --sell-soft:rgba(57,135,229,.2);
+    --warn:#e0a100; --crit:#e66767; --good:#3fb071;
+    --tab:#262624; --tab-on:#34342f;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#111110; --card:#1a1a19; --line:#2c2c2a; --grid:#262624;
+  --text:#f0efec; --text2:#c3c2b7; --muted:#8f8e88;
+  --gen:#199e70; --use:#9085e9; --bat:#c98500; --buy:#d95926; --sell:#3987e5; --buy-soft:rgba(217,89,38,.22); --sell-soft:rgba(57,135,229,.2);
+  --warn:#e0a100; --crit:#e66767; --good:#3fb071;
+  --tab:#262624; --tab-on:#34342f;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;
+  -webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+.app{max-width:960px;margin:0 auto;padding:12px 12px 32px}
+header{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-bottom:10px}
+h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.02em}
+.meta{font-size:12px;color:var(--muted)}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;font-size:13px;padding:5px 12px;border-radius:8px;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px;min-width:0}
+.card h2{font-size:14px;margin:0;font-weight:700}
+.chead{display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.spacer{flex:1}
+.err{background:color-mix(in srgb,var(--crit) 12%,var(--card));color:var(--text);border-color:color-mix(in srgb,var(--crit) 40%,var(--line))}
+.note{font-size:12px;color:var(--muted);line-height:1.55}
+.empty{font-size:13px;color:var(--muted);padding:6px 0}
+.sw{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
+.status{display:inline-flex;gap:6px;align-items:center;font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card)}
+
+/* 電気の流れ（蓄電池を大きく） */
+.fdbox{position:relative}
+.fdbox svg{display:block;width:100%;height:auto;max-height:340px;margin:0 auto}
+.fd .pipe{fill:none;stroke:var(--grid);stroke-width:6;stroke-linecap:round}
+.fd .flowl{fill:none;stroke-width:6;stroke-linecap:round;stroke-dasharray:2 14;animation:fdmove linear infinite}
+@keyframes fdmove{to{stroke-dashoffset:-32}}
+.fd .node{fill:var(--card);stroke-width:3}
+.fd .nl{font-size:13px;fill:var(--text2);text-anchor:middle}
+.fd .nv{font-size:18px;font-weight:700;fill:var(--text);text-anchor:middle}
+.fd .ns{font-size:11px;fill:var(--muted);text-anchor:middle}
+.fd .bt{text-anchor:middle;paint-order:stroke;stroke:var(--card);stroke-linejoin:round}
+.fd .soc{font-size:44px;font-weight:800;fill:var(--text);stroke-width:6px;letter-spacing:-.02em}
+.fd .soc tspan{font-size:20px;font-weight:700}
+.fd .bl{font-size:14px;font-weight:700;fill:var(--text);stroke-width:4px}
+.fd .bs{font-size:13px;font-weight:600;fill:var(--text2);stroke-width:4px}
+.fd .chg{animation:chg 1.6s ease-in-out infinite}
+@keyframes chg{50%{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.fd .flowl{animation:none;stroke-dasharray:none}.fd .chg{animation:none}}
+.batline{font-size:13px;color:var(--text2);text-align:center;line-height:1.5;margin-top:2px}
+.batline b{color:var(--text)}
+.gauge{margin-top:8px}
+.gauge-track{position:relative;height:6px;border-radius:3px;background:var(--grid)}
+.gauge-fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--buy)}
+.gauge-mark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--text2)}
+.gauge-cap{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:3px}
+.bignow{font-size:56px;font-weight:700;text-align:center;padding:20px 0}
+.bignow small{font-size:20px;color:var(--text2);margin-left:4px}
+
+/* 今日・今月 */
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--text2);font-weight:600;font-size:12px}
+td.n,th.n{text-align:right}
+.sumt td{padding:4px 6px}
+.sumt td.n b{font-size:15px}
+.sumt .y{font-size:11px;color:var(--muted);margin-left:5px}
+.bill{font-size:12px;color:var(--text2);line-height:1.6;margin-top:6px}
+.bill b{color:var(--text);font-size:15px}
+
+/* タブ・グラフ */
+.seg{display:inline-flex;background:var(--tab);border-radius:8px;padding:2px;gap:2px}
+.seg button{border:0;background:transparent;color:var(--text2);font:inherit;font-size:12px;padding:3px 9px;border-radius:6px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--tab-on);color:var(--text);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.nav{display:inline-flex;align-items:center;gap:4px}
+.nav button{border:1px solid var(--line);background:var(--card);color:var(--text);width:26px;height:26px;border-radius:7px;cursor:pointer;font-size:15px;line-height:1}
+.nav button:disabled{opacity:.35;cursor:default}
+.nav .lbl{font-size:13px;font-weight:700;min-width:110px;text-align:center}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--text2);flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sum{display:flex;gap:4px 16px;flex-wrap:wrap;font-size:12px;color:var(--text2);margin-top:4px}
+.sum b{color:var(--text);font-size:14px}
+.chart{position:relative;height:220px}
+.chart svg{position:absolute;inset:0;display:block;width:100%;height:100%;overflow:visible}
+.tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;
+  padding:7px 9px;font-size:12px;line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.14);white-space:nowrap;display:none;z-index:2}
+.tip b{font-size:13px}
+.linkbtn{border:0;background:none;color:var(--sell);font:inherit;font-size:12px;cursor:pointer;padding:0}
+
+/* 蓄電池の判断・天気・記録 */
+.why{border-left:4px solid var(--bat);background:color-mix(in srgb,var(--bat) 9%,var(--card));border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.6}
+.why .t{font-weight:700;font-size:14px}
+.wx{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:6px;margin-top:8px}
+.wxd{border:1px solid var(--line);border-radius:9px;padding:6px 8px}
+.wxd.on{border-color:var(--bat);border-width:2px}
+.wxd .k{font-size:11px;color:var(--text2)}
+.wxd .v{font-size:15px;font-weight:700}
+.wxd .s{font-size:11px;color:var(--muted);line-height:1.4}
+.warn{display:inline-block;font-size:12px;font-weight:700;color:#fff;background:var(--crit);border-radius:6px;padding:2px 8px;margin:2px 4px 2px 0}
+.ev{border-bottom:1px solid var(--line);padding:6px 0;font-size:12px;line-height:1.55}
+.ev .h{display:flex;gap:8px;flex-wrap:wrap;align-items:baseline}
+.ev .h b{font-size:13px}
+.ev .m{color:var(--muted);font-size:11px}
+.ev details summary{cursor:pointer;color:var(--text2)}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.pill{border:1px solid var(--line);border-radius:9px;padding:4px 9px;font-size:12px;color:var(--text2);line-height:1.35}
+.pill b{color:var(--text);font-size:14px}
+.sub{font-size:12px;font-weight:700;color:var(--text2);margin:8px 0 2px}
+.appl{display:block;flex:none;text-decoration:none;color:inherit;margin-top:6px;padding:6px 10px;border-radius:12px;background:color-mix(in srgb,var(--applev) 7%,transparent);cursor:pointer}
+.appl .applh{display:flex;font-size:12px;font-weight:700;opacity:.8;margin-bottom:6px}
+.appl .applh span{margin-left:auto;font-weight:600;opacity:.8}
+.appl .applbar{display:flex;height:8px;border-radius:99px;overflow:hidden;margin-bottom:6px;background:rgba(127,127,127,.15)}
+.appl .applbar i{display:block;height:100%}
+.appl .applr{display:flex;align-items:center;gap:7px;font-size:13px;line-height:1.7}
+#fdCard .appl .applr{display:inline-flex;font-size:12px;line-height:1.5;margin-right:10px}
+#fdCard .appl .applr b{margin-left:4px}
+#fdCard .appl .applh{margin-bottom:4px}
+.appl .applr i{width:9px;height:9px;border-radius:3px;flex:none}
+.appl .applr b{margin-left:auto;font-variant-numeric:tabular-nums}
+:root{--applac:#5ec8d4;--applev:#f4b544;--applbase:#8a93a3;--applrest:#5a6578}
+
+.f24{margin-top:10px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--gen) 8%,var(--card));font-size:13px;line-height:1.7}
+.f24h{font-weight:700;font-size:13px;color:var(--text2)}
+.f24 b{font-variant-numeric:tabular-nums}
+.f24n{font-size:11.5px;color:var(--muted);font-weight:400;line-height:1.5}
+
+
+/* 詳細・設定（ダイアログ） */
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--text);padding:0;width:min(900px,94vw);max-height:90vh}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.dlg{padding:14px 16px;overflow:auto;max-height:90vh}
+.dlg h2{font-size:15px;margin:14px 0 8px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--card)}
+.tile .k{font-size:12px;color:var(--text2)}
+.tile .v{font-size:20px;font-weight:700;margin-top:2px}
+.tile .v small{font-size:12px;font-weight:600;color:var(--text2);margin-left:2px}
+.tile .s{font-size:12px;color:var(--muted)}
+label.tile select,label.tile input{width:100%;margin-top:6px;font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text)}
+details summary{cursor:pointer;font-size:13px;color:var(--text2)}
+
+/* カードをクリックすると、そのカードだけを画面いっぱいに表示 */
+main>.card{cursor:zoom-in}
+.zoomhint{font-size:11px;color:var(--muted);margin-left:auto}
+main>.card.zoom{position:fixed;inset:0;z-index:50;margin:0;border-radius:0;border:0;cursor:zoom-out;display:flex;flex-direction:column;padding:18px 28px 22px;overflow:hidden}
+.card.zoom .chead h2{font-size:22px}
+.card.zoom .chead .zoomhint,.card.zoom #fdTime{font-size:14px}
+.card.zoom .fdbox{flex:1;min-height:0}
+.card.zoom .fdbox svg{position:absolute;inset:0;width:100%;height:100%;max-height:none}
+.card.zoom .batline{font-size:clamp(15px,2vw,22px);margin-top:8px}
+.card.zoom .gauge{max-width:900px;width:100%;margin:12px auto 0}
+.card.zoom .gauge-track{height:10px}
+.card.zoom .gauge-cap{font-size:14px}
+.card.zoom .bignow{font-size:120px}
+.card.zoom .chart{flex:1;min-height:0;height:auto}
+.card.zoom #barTable{flex:1;min-height:0;overflow:auto}
+.card.zoom .sum{font-size:15px} .card.zoom .sum b{font-size:20px}
+.card.zoom .legend{font-size:14px}
+.card.zoom .seg button{font-size:14px;padding:5px 12px}
+.card.zoom .scroll{flex:1;min-height:0;overflow:auto;zoom:1.45}
+.card.zoom .pills{zoom:1.45}
+#sumCard.zoom .scroll{max-width:480px;width:100%;margin:0 auto;zoom:2.1;justify-content:flex-start!important;gap:14px}
+
+/* patch_features_20261107: 鍵・温湿度・オフライン・長い期間のグラフ・比較 */
+.status.lockst{font-weight:700;cursor:default}
+.status.lockst.ok{color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,var(--line))}
+.status.lockst.ng{color:#fff;background:var(--crit);border-color:var(--crit)}
+.pill.ng{border-color:var(--crit);color:var(--crit)} .pill.ng b{color:var(--crit)}
+.pill.ok b{color:var(--good)}
+.pill.ac b{color:var(--bat)}
+body.offline main{opacity:.55;filter:grayscale(.6)}
+.cmpv{font-size:11px;color:var(--muted);margin-right:6px;white-space:nowrap}
+.cmpv.up{color:var(--crit)} .cmpv.dn{color:var(--good)}
+#lineNav{display:none} #lineCard.hist #lineNav{display:inline-flex}
+.histnote{font-size:11px;color:var(--muted)}
+/* patch_compare_20261107 */
+#lineCmpBtn{font-size:12px;padding:3px 10px}
+#lineCmpBtn[aria-pressed="true"]{background:var(--text);color:var(--card);border-color:var(--text)}
+.dash{display:inline-block;width:16px;height:0;border-top:2px dashed var(--text2)}
+
+/* ---- 広い画面（Mac）: スクロールなしで 1 画面に収める ---- */
+@media (min-width:1000px) and (min-height:560px){
+  html,body{height:100%;overflow:hidden}
+  .app{max-width:none;height:100vh;display:flex;flex-direction:column;padding:10px 14px 12px}
+  header{margin-bottom:8px;flex:none}
+  main{flex:1;min-height:0;display:grid;gap:10px;
+    grid-template-columns:minmax(0,1.05fr) minmax(0,1.35fr) minmax(0,.95fr);
+    grid-template-rows:minmax(0,1.12fr) minmax(0,1fr);
+    grid-template-areas:"flow bar why" "sum line log"}
+  #fdCard{grid-area:flow} #sumCard{grid-area:sum} #barCard{grid-area:bar} #lineCard{grid-area:line} #whyCard{grid-area:why} #logCard{grid-area:log}
+  main>.card{margin:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .fdbox{flex:1;min-height:0}
+  .fdbox svg{position:absolute;inset:0;height:100%;max-height:none}
+  .chart{flex:1;min-height:0;height:auto}
+  #barTable{flex:1;min-height:0;overflow:auto}
+  .scroll{flex:1;min-height:0;overflow:auto}
+  #sumCard .scroll{display:flex;flex-direction:column;justify-content:space-between}
+}
+@media (min-width:1000px) and (min-height:560px) and (max-height:820px){
+  .app{padding:8px 12px 10px} header{margin-bottom:6px} main{gap:8px}
+  .card{padding:9px 12px} .chead{margin-bottom:4px}
+  .sumt td{padding:2px 6px} .sumt th{padding:2px 6px} .sumt td.n b{font-size:14px}
+  .bill{line-height:1.45;margin-top:4px}
+  .gauge{margin-top:4px}
+  .why{padding:6px 9px;font-size:12.5px;line-height:1.5}
+}
+/* patch_aircon_20261107 */
+#acChip,#ac,.pill.ac,.room .ac.on,.room .ac.lan{cursor:pointer}
+#acChip .t::after,#ac .lbl::after{content:"  詳しく ›";color:var(--mute);font-weight:600}
+.pill.ac::after{content:" ›";color:var(--mute)}
+</style>
+<script>/* patch_settings_20261107: 天気の地域 */
+window.__place = null;
+function placeName(){ return (window.__place && window.__place.name) || '設定した地域'; }
+fetch('/api/place', {cache:'no-store'}).then(r => r.json()).then(p => { window.__place = p;
+  document.querySelectorAll('[data-place]').forEach(e => e.textContent = p.name); }).catch(() => {});
+</script>
+<script>/* patch_sun_20261107: 日の出・日の入り（設定した地域 35.69,139.75 を計算） */
+function sunTimes(d){ d = d || new Date(); var P = window.__place || {}, lat = P.lat || 35.69, lon = P.lon || 139.75, R = Math.PI / 180;
+  var noon = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
+  var n = Math.round(noon.getTime() / 86400000 + 2440587.5 - 2451545.0 + 0.0008);
+  var Js = n - lon / 360, M = (357.5291 + 0.98560028 * Js) % 360;
+  var C = 1.9148 * Math.sin(M * R) + 0.02 * Math.sin(2 * M * R) + 0.0003 * Math.sin(3 * M * R);
+  var L = (M + C + 180 + 102.9372) % 360, Jt = 2451545 + Js + 0.0053 * Math.sin(M * R) - 0.0069 * Math.sin(2 * L * R);
+  var sd = Math.sin(L * R) * Math.sin(23.4397 * R), cd = Math.cos(Math.asin(sd));
+  var w = Math.acos((Math.sin(-0.833 * R) - Math.sin(lat * R) * sd) / (Math.cos(lat * R) * cd)) / R;
+  var t = function (J) { return new Date((J - 2440587.5) * 86400000); };
+  return {rise: t(Jt - w / 360), set: t(Jt + w / 360)}; }
+/* patch_forecast24_20261112: 今後24時間の予想（/api/forecast24。文字だけ） */
+let F24 = null;
+function f24Spans(ts){ const out = []; let a = null, b = null;
+  for (const t of ts){ if (b != null && t === b + 3600) b = t; else { if (a != null) out.push([a, b]); a = b = t; } }
+  if (a != null) out.push([a, b]);
+  return out.map(([a, b]) => `${new Date(a * 1000).getHours()}〜${new Date(b * 1000 + 3600000).getHours()}時`).join('、'); }
+function f24Html(){
+  const d = F24; if (!d) return '';
+  if (d.error) return `<div class="f24"><div class="f24h">今後24時間の予想</div><div class="f24n">予想を出せません: ${String(d.error).replace(/[<>&]/g, '')}</div></div>`;
+  const e = new Date(d.end * 1000), hr = t => new Date(t * 1000).getHours() + '時ごろ';
+  const n1 = v => (+v).toFixed(1), bs = f24Spans(d.buy_hours || []), ss = f24Spans(d.sell_hours || []);
+  const L = [`発電 <b>${n1(d.gen)}</b> kWh ・ 家で使う <b>${n1(d.use)}</b> kWh`,
+    `買電 <b>${n1(d.buy)}</b> kWh${bs ? `（${bs}）` : ''}`,
+    `売電 <b>${n1(d.sell)}</b> kWh（約${(d.sell_yen || 0).toLocaleString()}円${ss ? `・${ss}` : ''}）`];
+  const B = d.battery;
+  if (B) L.push(`蓄電池 <b>${B.now}%</b> → ${B.full_at ? `${hr(B.full_at)}満タン` : `最大 ${B.max}%（${hr(B.max_at)}）`}`
+    + `${B.floor_at ? ` → ${hr(B.floor_at)}下限 ${B.floor}%` : ''} → ${e.getMonth() + 1}/${e.getDate()} ${e.getHours()}時 <b>${B.end}%</b>`);
+  return `<div class="f24"><div class="f24h">今後24時間の予想 <span class="f24n">${e.getMonth() + 1}/${e.getDate()} ${e.getHours()}時まで</span></div>`
+    + L.map(l => `<div class="f24l">${l}</div>`).join('')
+    + `<div class="f24n">天気予報の日射量と、過去7日の同じ時刻の使い方からの目安です。夜中の電力会社からの充電は入っていません。</div></div>`; }
+async function loadF24(after){ try { F24 = await fetch('/api/forecast24', {cache: 'no-store'}).then(r => r.json()); } catch (e) { F24 = {error: 'つながりません'}; } if (after) after(); }
+/* patch_applnow_20261112: いまの家電の内訳（/api/appliances/now）。押すと /appliances へ */
+function renderAppl(r){
+  const el = document.getElementById('appl'); if (!el) return;
+  if (!r || r.error) { el.innerHTML = ''; el.hidden = true; return; }
+  const rows = [['1階のエアコン', r.aircon_w, 'var(--applac)', 'ac']]
+    .concat(r.items.map(i => i.source === 'plug' ? [i.name + '（実測' + (i.today_kwh ? '・今日' + (+i.today_kwh).toFixed(2) + 'kWh' : '') + '）', i.power_w, 'var(--applplug,#5ed49c)', 'plug'] : [i.name.replace(/？$/, '') + (i.source === 'guess' ? '？' : '') + (i.cycle && !i.on_now ? '（いまは切）' : ''), i.cycle && !i.on_now ? 0 : i.power_w, 'var(--applev)', i.source]))
+    .concat([['いつもの分（冷蔵庫・待機など）', r.base_w, 'var(--applbase)', 'base']]);
+  if (r.rest_w > 50) rows.push(['分からない分', r.rest_w, 'var(--applrest)', 'rest']);
+  const tot = Math.max(1, rows.reduce((s, x) => s + (x[1] || 0), 0));
+  el.hidden = false;
+  el.innerHTML = `<div class="applh">いまの家電の内訳<span>くわしく ›</span></div>`
+    + `<div class="applbar">${rows.map(x => `<i style="width:${(x[1] || 0) / tot * 100}%;background:${x[2]}"></i>`).join('')}</div>`
+    + rows.map(x => `<div class="applr"><i style="background:${x[2]}"></i><span>${String(x[0]).replace(/[<>&]/g, '')}</span><b>${Math.round(x[1] || 0).toLocaleString()}W</b></div>`).join('');
+}
+async function loadAppl(){ try { renderAppl(await fetch('/api/appliances/now', {cache: 'no-store'}).then(r => r.json())); } catch (e) {} }
+function sunDark(now){ now = now || new Date(); var s = sunTimes(now); return now < s.rise || now >= s.set; }
+function sunHM(x){ return x.getHours() + ':' + String(x.getMinutes()).padStart(2, '0'); }
+function sunLine(){ var s = sunTimes(); return '日の出 ' + sunHM(s.rise) + ' ・ 日の入り ' + sunHM(s.set); }
+
+// 日の出・日の入りの線と夜の網掛け（グラフの裏に敷く SVG）。t は秒。xAt(t) で横位置
+function sunMarks(t0, t1, xAt, top, bot){
+  let s = '';
+  const lab = t1 - t0 <= 3 * 86400;
+  for (let d = new Date((t0 - 86400) * 1000); d.getTime() / 1000 < t1 + 86400; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+    const a = sunTimes(d), rise = a.rise / 1000, set = a.set / 1000;
+    const nx = sunTimes(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)).rise / 1000;
+    const n0 = Math.max(t0, set), n1 = Math.min(t1, nx);
+    if (n1 > n0) s += `<rect x="${xAt(n0).toFixed(1)}" y="${top}" width="${(xAt(n1) - xAt(n0)).toFixed(1)}" height="${bot - top}" fill="var(--muted)" opacity=".1"/>`;
+    for (const [t, l] of [[rise, '日の出'], [set, '日の入り']]) {
+      if (t < t0 || t > t1) continue;
+      s += `<line x1="${xAt(t).toFixed(1)}" x2="${xAt(t).toFixed(1)}" y1="${top}" y2="${bot}" stroke="var(--warn)" stroke-dasharray="4 3" opacity=".75"/>`;
+      if (lab) s += `<text x="${(xAt(t) + 3).toFixed(1)}" y="${bot - 4}" font-size="10" fill="var(--warn)">${l} ${sunHM(new Date(t * 1000))}</text>`;
+    }
+  }
+  return s;
+}
+</script>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>おうちのエネルギー</h1>
+    <div class="meta" id="meta">読み込み中…</div>
+    <div class="spacer"></div>
+    <div class="status" id="status" hidden></div>
+    <div class="status lockst" id="lockTop" hidden></div>
+    <a class="btn" href="/solar" style="text-decoration:none">☀ 発電</a><a class="btn" href="/battery" style="text-decoration:none">🔋 蓄電</a><a class="btn" href="/grid" style="text-decoration:none">⚡ 売買</a><a class="btn" href="/use" style="text-decoration:none">🏠 使用</a><a class="btn" href="/rooms" style="text-decoration:none">🌡 部屋</a><a class="btn" href="/forecast" style="text-decoration:none">🌤 見込み</a><!-- patch_pages_20261107 --><!-- patch_battery_20261107 --><!-- patch_solar_20261107 --><a class="btn" href="/range" style="text-decoration:none">📅 期間集計</a><a class="btn" href="/appliances" style="text-decoration:none">🔌 家電</a><a class="btn" href="/bill" style="text-decoration:none">¥ 電気代</a><a class="btn" href="/settings" style="text-decoration:none">⚙ 設定</a><a class="btn" href="/ipad" style="text-decoration:none">iPad版</a><a class="btn" href="/iphone" style="text-decoration:none">iPhone版</a><a class="btn" href="/mac" style="text-decoration:none">新しい画面</a>
+    <button class="btn" id="moreBtn">詳細・料金の設定</button>
+  </header>
+
+  <div class="card err" id="errbox" hidden></div>
+
+  <main>
+    <section class="card fd" id="fdCard">
+      <div class="chead"><h2>電気の流れ</h2><span class="note" id="fdTime"></span><span class="zoomhint">クリックで大きく</span></div>
+      <div class="fdbox" id="fd"></div>
+      <div class="batline" id="batLine"></div>
+      <a class="appl" id="appl" href="/appliances" hidden onclick="event.stopPropagation()"></a>
+      <div class="gauge" aria-label="買電の警告ラインまでの割合">
+        <div class="gauge-track"><div class="gauge-fill" id="gFill"></div><div class="gauge-mark" id="gMark" title="警告ライン"></div></div>
+        <div class="gauge-cap"><span id="gLeft">買電 0W</span><span id="gCap"></span></div>
+      </div>
+    </section>
+
+    <section class="card" id="sumCard">
+      <div class="chead"><h2>今日と今月</h2><span class="zoomhint">クリックで大きく</span></div>
+      <div class="scroll">
+        <table class="sumt" id="sumTable"></table>
+        <div class="bill" id="selfRate"></div>
+      </div>
+    </section>
+
+    <section class="card" id="barCard">
+      <div class="chead">
+        <h2>電力量</h2>
+        <div class="seg" id="modeSeg" hidden><button data-m="grid" aria-pressed="true">買電・売電</button><button data-m="gen">発電・消費</button></div>
+        <div class="seg" id="periodSeg">
+          <button data-p="day" aria-pressed="true">日</button><button data-p="week">週</button><button data-p="month">月</button><button data-p="year">年</button>
+        </div>
+        <div class="spacer"></div>
+        <div class="nav"><button id="prev" aria-label="前へ">‹</button><span class="lbl" id="plabel"></span><button id="next" aria-label="次へ">›</button></div><span class="zoomhint" style="margin-left:8px">クリックで大きく</span>
+      </div>
+      <div class="row">
+        <div class="legend" id="barLegend"></div>
+        <div class="spacer"></div>
+        <button class="linkbtn" id="tableToggle">表で見る</button>
+      </div>
+      <div class="chart" id="barChart"></div>
+      <div id="barTable" hidden></div>
+      <div class="sum" id="psum"></div>
+    </section>
+
+    <section class="card" id="lineCard">
+      <div class="chead">
+        <h2>電力の推移</h2>
+        <div class="seg" id="rangeSeg">
+          <button data-r="3600" aria-pressed="true">1時間</button><button data-r="21600">6時間</button><button data-r="86400">24時間</button><button data-r="259200">3日</button><button data-r="604800">7日</button><button data-r="2592000">30日</button>
+        </div>
+        <button class="btn" id="lineCmpBtn" aria-pressed="false" title="前の期間（前日・前週など）を点線で重ねます">前と比べる</button>
+        <div class="seg" id="lineModeSeg"><button data-lm="line" aria-pressed="true">線</button><button data-lm="mix">出どころ</button></div>
+        <div class="nav" id="lineNav"><button id="lPrev" aria-label="前の期間へ">‹</button><span class="lbl histnote" id="lRange"></span><button id="lNext" aria-label="次の期間へ">›</button></div>
+        <div class="spacer"></div>
+        <div class="legend" id="lineLegend"></div><span class="zoomhint" style="margin-left:8px">クリックで大きく</span>
+      </div>
+      <div class="chart" id="lineChart"></div>
+    </section>
+
+    <section class="card" id="whyCard">
+      <div class="chead"><h2>蓄電池のいまの動き</h2><span class="zoomhint">クリックで大きく</span></div>
+      <div class="scroll" id="insightNow"></div>
+    </section>
+
+    <section class="card" id="logCard">
+      <div class="chead"><h2>部屋・家電</h2><span class="zoomhint">クリックで大きく</span></div>
+      <div class="pills" id="home"></div>
+      <div class="chead" style="margin:2px 0 0"><h2>蓄電池の動きの記録</h2></div>
+      <div class="scroll" id="events"></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="more">
+  <div class="dlg">
+    <div class="row"><h2 style="margin:0;font-size:17px">詳細・料金の設定</h2><div class="spacer"></div><button class="btn" id="moreClose">閉じる</button></div>
+
+    <h2>料金の設定</h2>
+    <div class="grid2">
+      <label class="tile"><div class="k">買電のプラン（四国電力）</div><select id="tPlan"></select></label>
+      <label class="tile"><div class="k">契約容量（kVA / kW）</div><input id="tKva" type="number" step="1" min="1"></label>
+      <label class="tile" id="tDiscBox"><div class="k">でんかeプランの割引</div><select id="tDisc"><option value="0">なし</option><option value="5">IH割 / エコキュート割 5%</option><option value="10">でんか割（IH＋エコキュート）10%</option></select></label>
+      <label class="tile"><div class="k">燃料費調整単価（円/kWh）</div><input id="tFuel" type="number" step="0.01"></label>
+      <label class="tile"><div class="k">再エネ賦課金（円/kWh）</div><input id="tRen" type="number" step="0.01"></label>
+      <label class="tile"><div class="k">売電の単価</div><select id="tSell"></select></label>
+      <label class="tile" id="tYearBox"><div class="k">売電は何年目？</div><input id="tYear" type="number" step="1" min="1" max="10"></label>
+      <label class="tile" id="tCustomBox"><div class="k">売電単価（円/kWh）</div><input id="tCustom" type="number" step="0.01"></label>
+    </div>
+    <div class="row" style="margin-top:10px"><button id="tSave" style="border:0;background:var(--sell);color:#fff;font:inherit;font-weight:700;padding:8px 18px;border-radius:9px;cursor:pointer">保存して計算し直す</button><span class="note" id="tMsg"></span></div>
+    <p class="note">燃料費調整は毎月変わります（2026年12月分は −5.22円）。四国電力の「燃料費調整単価」のページで最新の値を確認して入れてください。</p>
+
+    <h2>スマートメーター</h2>
+    <div class="grid2">
+      <div class="tile"><div class="k">積算 買電</div><div class="v" id="cumBuy">—</div></div>
+      <div class="tile"><div class="k">積算 売電</div><div class="v" id="cumSell">—</div></div>
+      <div class="tile"><div class="k">契約</div><div class="v" id="contract">—</div><div class="s" id="alarmS"></div></div>
+    </div>
+    <details style="margin-top:8px"><summary>メーターから届いている値をすべて見る</summary><div id="meterRaw" style="margin-top:8px"></div></details>
+
+    <h2>蓄電池</h2>
+    <div id="batDetail" class="note"></div>
+
+    <h2>部屋のセンサー・家電</h2>
+    <div id="sensors" class="grid2"></div>
+    <div id="appliances" style="margin-top:10px"></div>
+
+    <div id="echonet"></div>
+
+    <h2>この画面について</h2>
+    <p class="note">オムロンの蓄電池（長州産業の中身）は、AIが地域の「翌日の天気」と「気象警報」を見て夜間の充電量を自動で決めます（オムロン公式の説明）。晴れなら夜の充電を控えて昼の太陽光でため、雨なら安い夜間に多めにためる、という動きになると考えられます（判断する時刻や細かいルールは公開されていません）。予想発電量は、このMacの記録と過去の日射量から計算します（記録が数日たまると出ます）。「蓄電池のいまの動き」の理由は、蓄電池が理由を教えてくれないので、天気予報・料金・発電の状況からの推定です。</p>
+    <p class="note">電力の推移は1分ごとの値です。買電・売電の線は 0W より下が売電、破線は警告ラインです。</p>
+    <p class="note" id="foot"></p>
+  </div>
+</dialog>
+
+<script>
+// どこかで JavaScript が失敗したら、真っ白・真っ暗にせず画面に理由を出す
+window.addEventListener("error", e => {
+  const b = document.getElementById("errbox");
+  if (b) { b.hidden = false; b.textContent = "表示エラー: " + (e.message || e) + "（この文をClaudeに伝えてください）"; }
+});
+</script>
+<script>
+"use strict";
+const J = 9 * 3600, H = 3600, D = 86400;
+const WD = ["日","月","火","水","木","金","土"];
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 0) => v == null ? "—" : Number(v).toLocaleString("ja-JP", {minimumFractionDigits: d, maximumFractionDigits: d});
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// JST の暦（日付計算は UTC のメソッドに +9h した時刻を渡して行う）
+const jd = ep => new Date((ep + J) * 1000);
+const jstMidnight = ep => { const d = jd(ep); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / 1000 - J; };
+const jstYMD = (y, m, d) => Date.UTC(y, m, d) / 1000 - J;
+
+let barMode = "grid", data = null, period = "day", anchor = jstMidnight(Date.now() / 1000), range = 3600, showTable = false;
+
+// ---------------------------------------------------------------- 期間の集計
+const PREVN = {day: "前日", week: "前週", month: "前月", year: "前年"};
+function prevAnchor() {
+  const a = jd(anchor), y = a.getUTCFullYear(), m = a.getUTCMonth(), d = a.getUTCDate();
+  return period === "day" ? anchor - D : period === "week" ? anchor - 7 * D : period === "month" ? jstYMD(y, m - 1, Math.min(d, 28)) : jstYMD(y - 1, m, Math.min(d, 28));
+}
+function buildBuckets(anc) {
+  if (anc == null) anc = anchor;
+  const a = jd(anc), y = a.getUTCFullYear(), m = a.getUTCMonth(), dd = a.getUTCDate();
+  let edges = [], labels = [], tips = [], title = "";
+  if (period === "day") {
+    for (let i = 0; i <= 24; i++) edges.push(anc + i * H);
+    for (let i = 0; i < 24; i++) { labels.push(i % 3 === 0 ? String(i) : ""); tips.push(`${i}:00〜${i + 1}:00`); }
+    title = `${m + 1}月${dd}日(${WD[a.getUTCDay()]})`;
+  } else if (period === "week") {
+    const start = anc - ((a.getUTCDay() + 6) % 7) * D; // 月曜はじまり
+    for (let i = 0; i <= 7; i++) edges.push(start + i * D);
+    for (let i = 0; i < 7; i++) { const d = jd(edges[i]); labels.push(WD[d.getUTCDay()]); tips.push(`${d.getUTCMonth() + 1}/${d.getUTCDate()}(${WD[d.getUTCDay()]})`); }
+    const s = jd(edges[0]), e = jd(edges[6]);
+    title = `${s.getUTCMonth() + 1}/${s.getUTCDate()}〜${e.getUTCMonth() + 1}/${e.getUTCDate()}`;
+  } else if (period === "month") {
+    const n = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    for (let i = 0; i <= n; i++) edges.push(jstYMD(y, m, 1 + i));
+    for (let i = 0; i < n; i++) { labels.push((i + 1) % 5 === 0 || i === 0 ? String(i + 1) : ""); tips.push(`${m + 1}/${i + 1}(${WD[jd(edges[i]).getUTCDay()]})`); }
+    title = `${y}年${m + 1}月`;
+  } else {
+    for (let i = 0; i <= 12; i++) edges.push(jstYMD(y, i, 1));
+    for (let i = 0; i < 12; i++) { labels.push(String(i + 1)); tips.push(`${y}年${i + 1}月`); }
+    title = `${y}年`;
+  }
+  const z = () => new Array(edges.length - 1).fill(0);
+  const imp = z(), exp = z(), gen = z(), chg = z(), dis = z(), by = z(), sy = z(), has = new Array(edges.length - 1).fill(false);
+  for (const [h, i, e, g = 0, c = 0, d = 0, b1 = 0, s1 = 0] of data.hourly) {
+    if (h < edges[0] || h >= edges[edges.length - 1]) continue;
+    let k = 0; while (h >= edges[k + 1]) k++;
+    imp[k] += i; exp[k] += e; gen[k] += g; chg[k] += c; dis[k] += d; by[k] += b1; sy[k] += s1; has[k] = true;
+  }
+  const use = imp.map((v, k) => Math.max(0, v + gen[k] - exp[k] - chg[k] + dis[k]));
+  return {title, labels, tips, imp, exp, gen, chg, dis, use, by, sy, has, edges};
+}
+
+function shift(dir) {
+  const a = jd(anchor), y = a.getUTCFullYear(), m = a.getUTCMonth(), d = a.getUTCDate();
+  if (period === "day") anchor += dir * D;
+  else if (period === "week") anchor += dir * 7 * D;
+  else if (period === "month") anchor = jstYMD(y, m + dir, Math.min(d, 28));
+  else anchor = jstYMD(y + dir, m, Math.min(d, 28));
+  render();
+}
+
+// ---------------------------------------------------------------- 棒グラフ（買電は上、売電は下）
+function niceMax(v) {
+  if (v <= 0) return 0;
+  const p = Math.pow(10, Math.floor(Math.log10(v))), n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+}
+function barPath(x, y0, w, h, up) { // データ側の端だけ 4px 丸める
+  const r = Math.min(4, w / 2, Math.abs(h));
+  if (Math.abs(h) < 0.5) return "";
+  if (up) { const y1 = y0 - h; return `M${x},${y0}V${y1 + r}Q${x},${y1} ${x + r},${y1}H${x + w - r}Q${x + w},${y1} ${x + w},${y1 + r}V${y0}Z`; }
+  const y1 = y0 + h; return `M${x},${y0}V${y1 - r}Q${x},${y1} ${x + r},${y1}H${x + w - r}Q${x + w},${y1} ${x + w},${y1 - r}V${y0}Z`;
+}
+const SERIES = {
+  imp: {name: "買電", color: "var(--buy)"}, exp: {name: "売電", color: "var(--sell)"},
+  gen: {name: "発電", color: "var(--gen)"}, use: {name: "消費", color: "var(--use)"},
+};
+function barSeries() {
+  return barMode === "gen" ? {up: ["use", "gen"], down: []} : {up: ["imp"], down: ["exp"]};
+}
+function drawBars(b) {
+  const {up, down} = barSeries();
+  const pvb = buildBuckets(prevAnchor()), hasPrev = pvb.has.some(Boolean);
+  $("barLegend").innerHTML = [...up, ...down].map(k => `<span><i class="sw" style="background:${SERIES[k].color}"></i>${SERIES[k].name}${down.length ? (up.includes(k) ? "（上）" : "（下）") : ""}</span>`).join("") + (hasPrev ? `<span><i class="dash"></i>${PREVN[period]}</span>` : "");
+  const box = $("barChart"), W = Math.max(320, box.clientWidth), Hh = Math.max(140, box.clientHeight || 220);
+  const pl = 44, pr = 8, pt = 22, pb = 26, iw = W - pl - pr, ih = Hh - pt - pb;
+  const maxU = Math.max(0, ...up.flatMap(k => b[k]), ...up.flatMap(k => pvb[k])), maxD = Math.max(0, ...down.flatMap(k => b[k]), ...down.flatMap(k => pvb[k]));
+  let top = niceMax(maxU) || 1, bot = niceMax(maxD);
+  if (bot > 0 && top < bot / 4) top = bot / 4; if (bot > 0 && bot < top / 4) bot = top / 4;
+  const scale = ih / (top + bot), y0 = pt + top * scale, n = b.imp.length, band = iw / n;
+  const groupW = Math.max(2, Math.min(up.length > 1 ? 34 : 28, band * 0.7)), gap = up.length > 1 ? 2 : 0;
+  const bw = (groupW - gap * (up.length - 1)) / up.length;
+  const tf = v => Number(v).toLocaleString("ja-JP", {maximumFractionDigits: 2});
+  let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(b.title)}の電力量">`;
+  [top, top / 2].forEach(v => { const y = y0 - v * scale; s += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${pl - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${tf(v)}</text>`; });
+  if (bot > 0) [bot / 2, bot].forEach(v => { const y = y0 + v * scale; s += `<line x1="${pl}" x2="${W - pr}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${pl - 6}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)">-${tf(v)}</text>`; });
+  if (period === "day") s += sunMarks(b.edges[0], b.edges[n], t => pl + (t - b.edges[0]) / (b.edges[n] - b.edges[0]) * iw, pt, pt + ih);   // patch_sunlines_20261112
+  s += `<text x="${pl - 6}" y="10" text-anchor="end" font-size="10" fill="var(--muted)">kWh</text>`;
+  for (let i = 0; i < n; i++) s += `<rect class="hit" data-i="${i}" x="${pl + i * band}" y="${pt}" width="${band}" height="${ih}" fill="transparent"/>`;
+  for (let i = 0; i < n; i++) {
+    const gx = pl + i * band + (band - groupW) / 2;
+    up.forEach((k, j) => s += `<path d="${barPath(gx + j * (bw + gap), y0 - 1, bw, b[k][i] * scale, true)}" fill="${SERIES[k].color}" pointer-events="none"/>`);
+    down.forEach(k => s += `<path d="${barPath(gx, y0 + 1, groupW, b[k][i] * scale, false)}" fill="${SERIES[k].color}" pointer-events="none"/>`);
+    if (pvb.has[i]) { // 前の期間の同じ時間帯（点線の目印）
+      const mk = (x1, x2, yy) => `<line x1="${x1}" x2="${x2}" y1="${yy}" y2="${yy}" stroke="var(--text)" stroke-width="2" stroke-dasharray="3 2" opacity=".7" pointer-events="none"/>`;
+      up.forEach((k, j) => { const v = pvb[k][i]; if (v > 0) { const bx = gx + j * (bw + gap); s += mk(bx - 2, bx + bw + 2, y0 - 1 - v * scale); } });
+      down.forEach(k => { const v = pvb[k][i]; if (v > 0) s += mk(gx - 2, gx + groupW + 2, y0 + 1 + v * scale); });
+    }
+    if (b.labels[i]) s += `<text x="${pl + i * band + band / 2}" y="${Hh - 8}" text-anchor="middle" font-size="11" fill="var(--muted)">${b.labels[i]}</text>`;
+  }
+  s += `<line x1="${pl}" x2="${W - pr}" y1="${y0}" y2="${y0}" stroke="var(--text2)" stroke-width="1"/>`;
+  s += `</svg><div class="tip" id="barTip"></div>`;
+  box.innerHTML = s;
+  const tip = $("barTip"), st = data.settings, hasX = data.solar || data.battery;
+  box.querySelectorAll(".hit").forEach(r => {
+    r.addEventListener("mouseenter", () => {
+      const i = +r.dataset.i; r.setAttribute("fill", "var(--grid)");
+      const row = (k, extra = "") => `<i class="sw" style="background:${SERIES[k].color}"></i> ${SERIES[k].name} ${fmt(b[k][i], 2)} kWh${extra}<br>`;
+      tip.innerHTML = `<b>${b.tips[i]}</b><br>` + (b.has[i]
+        ? (hasX ? row("gen") + row("use") : "") + row("imp", `（約${fmt(b.by[i])}円）`) + row("exp", `（約${fmt(b.sy[i])}円）`)
+        : `<span style="color:var(--muted)">記録なし</span>`)
+        + (pvb.has[i] ? `<span style="color:var(--muted)">${PREVN[period]}：${[...up, ...down].map(k => `${SERIES[k].name} ${fmt(pvb[k][i], 2)}`).join("・")} kWh</span>` : "");
+      tip.style.display = "block";
+      const bx = +r.getAttribute("x") * box.clientWidth / W, tw = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(box.clientWidth - tw, bx - tw / 2 + band * box.clientWidth / W / 2)) + "px";
+      tip.style.top = "0px";
+    });
+    r.addEventListener("mouseleave", () => { r.setAttribute("fill", "transparent"); tip.style.display = "none"; });
+  });
+}
+function drawBarTable(b) {
+  const hasX = data.solar || data.battery;
+  let s = `<table><tr><th>期間</th>${hasX ? '<th class="n">発電</th><th class="n">消費</th>' : ""}<th class="n">買電</th><th class="n">売電</th><th class="n">差し引き 円</th></tr>`;
+  for (let i = 0; i < b.imp.length; i++) {
+    if (!b.has[i]) continue;
+    const net = b.sy[i] - b.by[i];
+    s += `<tr><td>${b.tips[i]}</td>${hasX ? `<td class="n">${fmt(b.gen[i], 2)}</td><td class="n">${fmt(b.use[i], 2)}</td>` : ""}<td class="n">${fmt(b.imp[i], 2)}</td><td class="n">${fmt(b.exp[i], 2)}</td><td class="n">${net >= 0 ? "+" : ""}${fmt(net)}</td></tr>`;
+  }
+  $("barTable").innerHTML = s + "</table><p class=\"note\">単位は kWh</p>";
+}
+
+// ---------------------------------------------------------------- 折れ線（消費電力の推移）
+// patch_features_20261107: 3日〜30日、「出どころ」（使った電気の出どころ／余った電気の行き先）、過去への送りは
+// /api/ipad/history（記録ファイルからの平均）で描く。1〜24時間の「線」はいままでどおり。
+let lineMode = "line", lineEnd = null, hist = {key: "", at: 0, data: null, busy: false}, lineCmp = false;
+const PREVL = {3600: "前日", 21600: "前日", 86400: "前日", 259200: "前の3日", 604800: "前週", 2592000: "前の30日"};
+const SPAN_OF = {3600: "1h", 21600: "6h", 86400: "24h", 259200: "3d", 604800: "7d", 2592000: "30d"};
+function useHist() { return lineCmp || lineMode !== "line" || range > 86400 || lineEnd != null; }
+async function loadHist(force) {
+  const key = SPAN_OF[range] + "|" + (lineEnd || "") + "|" + lineCmp;
+  if (!force && hist.key === key && (lineEnd != null || Date.now() - hist.at < 60000)) return;
+  if (hist.busy) return; hist.busy = true;
+  try {
+    const r = await fetch(`/api/ipad/history?span=${SPAN_OF[range]}${lineEnd ? `&end=${lineEnd}` : ""}`, {cache: "no-store"});
+    const cur = await r.json(); let prev = null;
+    if (lineCmp) {
+      try { prev = await (await fetch(`/api/ipad/history?span=${SPAN_OF[range]}&end=${(lineEnd || Math.floor(Date.now() / 1000)) - Math.max(range, 86400)}`, {cache: "no-store"})).json(); } catch (e) {}
+    }
+    hist = {key, at: Date.now(), data: cur, prev, busy: false};
+    drawHist();
+  } catch (e) { hist.busy = false; $("lineChart").innerHTML = `<div class="empty">記録を読み込めませんでした</div>`; }
+}
+function drawHist() {
+  const box = $("lineChart"), d = hist.data;
+  $("lineCard").classList.add("hist");
+  const key = SPAN_OF[range] + "|" + (lineEnd || "") + "|" + lineCmp;
+  if (!d || hist.key !== key) { box.innerHTML = `<div class="empty">記録を読み込み中…</div>`; loadHist(); return; }
+  loadHist();
+  const f2 = t => { const x = jd(t); return `${x.getUTCMonth() + 1}/${x.getUTCDate()} ${x.getUTCHours()}:${String(x.getUTCMinutes()).padStart(2, "0")}`; };
+  $("lRange").textContent = `${f2(d.start)}〜${lineEnd == null ? "今" : f2(d.end)}`;
+  $("lNext").disabled = lineEnd == null;
+  const W = Math.max(320, box.clientWidth), Hh = Math.max(140, box.clientHeight || 220);
+  const pl = 52, pr = 10, pt = 12, pb = 24, iw = W - pl - pr, ih = Hh - pt - pb, n = d.t.length;
+  const rows = d.t.map((t, i) => {
+    const g = d.grid[i], s = d.solar[i], b = d.batt[i], has = g != null || s != null || b != null;
+    const buy = Math.max(0, g || 0), sell = Math.max(0, -(g || 0)), chg = Math.max(0, b || 0), dis = Math.max(0, -(b || 0)), sol = Math.max(0, s || 0);
+    return {t, has, g, s, b, buy, sell, chg, dis, home: has ? Math.max(0, sol + (g || 0) - (b || 0)) : null, self: Math.max(0, sol - sell - chg)};
+  });
+  const xAt = t => pl + (t - d.start) / (d.end - d.start) * iw;
+  const P = lineCmp && hist.prev && hist.prev.t ? hist.prev : null;
+  const prows = P ? P.t.map((t, i) => {
+    const g = P.grid[i], so = P.solar[i], b = P.batt[i], has = g != null || so != null || b != null;
+    return {has, home: has ? Math.max(0, Math.max(0, so || 0) + (g || 0) - (b || 0)) : null, dn: Math.max(0, -(g || 0)) + Math.max(0, b || 0)};
+  }) : [];
+  let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="電力の推移">`, legend;
+  let hi, lo, y;
+  if (lineMode === "mix") {
+    const UP = [["self", "var(--gen)", "太陽光（自家消費）"], ["dis", "var(--bat)", "蓄電池から"], ["buy", "var(--buy)", "買電"]];
+    const DN = [["chg", "var(--bat)", "蓄電池へ充電", .45], ["sell", "var(--sell)", "売電"]];
+    hi = niceMax(Math.max(100, ...rows.map(r => r.self + r.dis + r.buy), ...prows.map(r => r.home || 0))); lo = -niceMax(Math.max(0, ...rows.map(r => r.chg + r.sell), ...prows.map(r => r.dn)));
+    y = w => pt + (hi - w) / (hi - lo) * ih;
+    const bw = iw / n, gap = Math.min(bw * .18, 2);
+    rows.forEach((r, i) => {
+      if (!r.has) return;
+      const x = pl + i * bw + gap / 2, w = Math.max(.5, bw - gap);
+      let acc = 0; for (const [k, c] of UP) { const v = r[k]; if (v > 0) s += `<rect x="${x.toFixed(1)}" width="${w.toFixed(1)}" y="${y(acc + v).toFixed(1)}" height="${(y(acc) - y(acc + v)).toFixed(1)}" fill="${c}" opacity=".85"/>`; acc += v; }
+      acc = 0; for (const [k, c, , op] of DN) { const v = r[k]; if (v > 0) s += `<rect x="${x.toFixed(1)}" width="${w.toFixed(1)}" y="${y(-acc).toFixed(1)}" height="${(y(-acc - v) - y(-acc)).toFixed(1)}" fill="${c}" opacity="${op || .85}"/>`; acc += v; }
+    });
+    legend = [...UP, ...DN].map(([, c, l, op]) => `<span><i class="sw" style="background:${c};opacity:${op || 1}"></i>${l}</span>`).join("") + `<span class="histnote">上：使った ／ 下：余った</span>`;
+  } else {
+    const SER = [["home", "消費", "var(--use)"], ["s", "発電", "var(--gen)"], ["g", "買電・売電", "var(--buy)"], ["b", "蓄電池（+充電 / −放電）", "var(--bat)"]];
+    const all = rows.flatMap(r => SER.map(([k]) => r[k])).concat(prows.map(r => r.home)).filter(v => v != null);
+    hi = niceMax(Math.max(100, ...all) * 1.1); lo = Math.min(0, ...all); if (lo < 0) lo = -niceMax(-lo * 1.1);
+    y = w => pt + (hi - w) / (hi - lo) * ih;
+    const alarm = data.settings.alarm_w;
+    if (alarm <= hi) s += `<line x1="${pl}" x2="${W - pr}" y1="${y(alarm)}" y2="${y(alarm)}" stroke="var(--crit)" stroke-dasharray="4 4"/>`;
+    SER.forEach(([k, , c]) => {
+      let p = "", pen = false;
+      rows.forEach(r => { const v = r[k]; if (v == null) { pen = false; return; } p += `${pen ? "L" : "M"}${xAt(r.t + d.step / 2).toFixed(1)},${y(v).toFixed(1)}`; pen = true; });
+      if (p) s += `<path d="${p}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>`;
+    });
+    legend = SER.map(([, l, c]) => `<span><i class="sw" style="background:${c}"></i>${l}</span>`).join("") + `<span class="histnote">${d.step >= 3600 ? d.step / 3600 + "時間" : d.step / 60 + "分"}ごとの平均</span>`;
+  }
+  if (prows.length) { // 前の期間（点線）：線のときは消費、出どころのときは使った/余った合計
+    const pth = f => { let p = "", pen = false; prows.forEach((r, i) => { const v = r.has ? f(r) : null; if (i >= n || v == null) { pen = false; return; } p += `${pen ? "L" : "M"}${xAt(d.t[i] + d.step / 2).toFixed(1)},${y(v).toFixed(1)}`; pen = true; }); return p; };
+    const a1 = pth(r => r.home); if (a1) s += `<path d="${a1}" fill="none" stroke="var(--text)" stroke-width="2" stroke-dasharray="6 4" opacity=".65"/>`;
+    if (lineMode === "mix") { const a2 = pth(r => -r.dn); if (a2) s += `<path d="${a2}" fill="none" stroke="var(--text)" stroke-width="2" stroke-dasharray="6 4" opacity=".4"/>`; }
+    legend += `<span><i class="dash"></i>${PREVL[range]}の${lineMode === "mix" ? "使った・余った" : "消費"}</span>`;
+  }
+  const ticks = lo < 0 ? [lo, 0, hi / 2, hi] : [0, hi / 2, hi];
+  let grid = ""; ticks.forEach(v => grid += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? "var(--text2)" : "var(--grid)"}"/><text x="${pl - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${fmt(Math.abs(v))}W</text>`);
+  const xt = {3600: 900, 21600: 3600, 86400: 3 * 3600, 259200: 12 * 3600, 604800: 86400, 2592000: 5 * 86400}[range];
+  for (let t = Math.ceil((d.start + J) / xt) * xt - J; t < d.end; t += xt) {
+    const xx = xAt(t); if (xx < pl + 14 || xx > W - pr - 14) continue; const dd = jd(t);
+    grid += `<text x="${xx}" y="${Hh - 6}" text-anchor="middle" font-size="11" fill="var(--muted)">${xt >= 43200 ? `${dd.getUTCMonth() + 1}/${dd.getUTCDate()}${xt < 86400 ? " " + dd.getUTCHours() + "時" : ""}` : `${dd.getUTCHours()}:${String(dd.getUTCMinutes()).padStart(2, "0")}`}</text>`;
+  }
+  grid = sunMarks(d.start, d.end, xAt, pt, pt + ih) + grid;   // patch_sunlines_20261112
+  s = s.replace(">", ">" + grid);
+  s += `<line id="hxh" y1="${pt}" y2="${pt + ih}" stroke="var(--text2)" stroke-width="1" visibility="hidden"/><rect id="hhit" x="${pl}" y="${pt}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip" id="lineTip"></div>`;
+  box.innerHTML = s;
+  $("lineLegend").innerHTML = legend;
+  const svg = box.querySelector("svg"), tip = $("lineTip");
+  $("hhit").addEventListener("mousemove", ev => {
+    const rc = svg.getBoundingClientRect(), mx = (ev.clientX - rc.left) * W / rc.width;
+    const i = Math.max(0, Math.min(n - 1, Math.floor((mx - pl) / iw * n))), r = rows[i], px = xAt(r.t + d.step / 2);
+    $("hxh").setAttribute("x1", px); $("hxh").setAttribute("x2", px); $("hxh").setAttribute("visibility", "visible");
+    const w = v => v == null ? "—" : fmt(v) + " W";
+    tip.innerHTML = `${f2(r.t)}〜 の平均<br>` + (!r.has ? `<span style="color:var(--muted)">記録なし</span>` : lineMode === "mix"
+      ? `太陽光（自家消費） <b>${w(r.self)}</b><br>蓄電池から <b>${w(r.dis)}</b><br>買電 <b>${w(r.buy)}</b><br>蓄電池へ充電 <b>${w(r.chg)}</b><br>売電 <b>${w(r.sell)}</b>`
+      : `消費 <b>${w(r.home)}</b><br>発電 <b>${w(r.s)}</b><br>${(r.g || 0) < 0 ? "売電" : "買電"} <b>${w(r.g == null ? null : Math.abs(r.g))}</b><br>蓄電池 <b>${w(r.b)}</b>${d.soc[i] != null ? `（残量 ${fmt(d.soc[i])}%）` : ""}`);
+    const q = prows[i];
+    if (q && q.has) tip.innerHTML += `<br><span style="color:var(--muted)">${PREVL[range]}：消費 ${w(q.home)}${lineMode === "mix" ? `・余った ${w(q.dn)}` : ""}</span>`;
+    tip.style.display = "block";
+    const cx = px * rc.width / W, tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(rc.width - tw, cx + 10)) + "px"; tip.style.top = "0px";
+  });
+  $("hhit").addEventListener("mouseleave", () => { tip.style.display = "none"; $("hxh").setAttribute("visibility", "hidden"); });
+}
+function drawLine() {
+  if (useHist()) { drawHist(); return; }
+  $("lineCard").classList.remove("hist");
+  const box = $("lineChart"), W = Math.max(320, box.clientWidth), Hh = Math.max(140, box.clientHeight || 220);
+  const now = Date.now() / 1000, t0 = now - range, inR = arr => (arr || []).filter(p => p[0] >= t0);
+  const series = [
+    {key: "home", name: "消費", color: "var(--use)", pts: inR(data.recent_home)},
+    {key: "solar", name: "発電", color: "var(--gen)", pts: inR(data.recent_solar)},
+    {key: "grid", name: "買電・売電", color: "var(--buy)", pts: inR(data.recent)},
+    {key: "battery", name: "蓄電池（+充電 / −放電）", color: "var(--bat)", pts: inR(data.recent_battery)},
+  ].filter(x => x.pts.length >= 2);
+  $("lineLegend").innerHTML = series.length > 1 ? series.map(x => `<span><i class="sw" style="background:${x.color}"></i>${x.name}</span>`).join("") : "";
+  if (!series.length) { box.innerHTML = `<div class="empty">1分ごとに点が増えていきます。少し待つと線が出ます。</div>`; return; }
+  const pl = 52, pr = 10, pt = 12, pb = 24, iw = W - pl - pr, ih = Hh - pt - pb;
+  const all = series.flatMap(x => x.pts.map(p => p[1])), alarm = data.settings.alarm_w;
+  let hi = niceMax(Math.max(Math.max(...all) * 1.1, 100)), lo = Math.min(...all, 0);
+  if (lo < 0) lo = -niceMax(-lo * 1.1);
+  const x = t => pl + (t - t0) / range * iw, y = w => pt + (hi - w) / (hi - lo) * ih;
+  let s = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="電力の推移">` + sunMarks(t0, now, x, pt, pt + ih);   // patch_sunlines_20261112
+  const ticks = lo < 0 ? [lo, 0, hi / 2, hi] : [0, hi / 2, hi];
+  ticks.forEach(v => s += `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? "var(--text2)" : "var(--grid)"}"/><text x="${pl - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${fmt(v)}W</text>`);
+  if (alarm <= hi) s += `<line x1="${pl}" x2="${W - pr}" y1="${y(alarm)}" y2="${y(alarm)}" stroke="var(--crit)" stroke-dasharray="4 4"/><text x="${W - pr}" y="${y(alarm) - 4}" text-anchor="end" font-size="11" fill="var(--text2)">警告ライン ${fmt(alarm)}W</text>`;
+  const narrow = iw < 520;
+  const step = range <= 3600 ? (narrow ? 1200 : 900) : range <= 21600 ? (narrow ? 7200 : 3600) : (narrow ? 6 : 3) * 3600;
+  for (let t = Math.ceil((t0 + J) / step) * step - J; t <= now; t += step) {
+    const d = jd(t); s += `<text x="${x(t)}" y="${Hh - 6}" text-anchor="middle" font-size="11" fill="var(--muted)">${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, "0")}</text>`;
+  }
+  if (series.length === 1) {
+    const line = series[0].pts.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
+    s += `<polygon points="${x(series[0].pts[0][0])},${y(0)} ${line} ${x(series[0].pts[series[0].pts.length - 1][0])},${y(0)}" fill="var(--buy-soft)"/>`;
+  }
+  series.forEach(sr => s += `<polyline points="${sr.pts.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ")}" fill="none" stroke="${sr.color}" stroke-width="2" stroke-linejoin="round"/>`);
+  s += `<line id="xh" y1="${pt}" y2="${pt + ih}" stroke="var(--text2)" stroke-width="1" visibility="hidden"/>`;
+  series.forEach((sr, k) => s += `<circle id="xd${k}" r="4" fill="${sr.color}" stroke="var(--card)" stroke-width="2" visibility="hidden"/>`);
+  s += `<rect id="lhit" x="${pl}" y="${pt}" width="${iw}" height="${ih}" fill="transparent"/></svg><div class="tip" id="lineTip"></div>`;
+  box.innerHTML = s;
+  const svg = box.querySelector("svg"), tip = $("lineTip"), xh = $("xh");
+  const near = (pts, t) => { let best = pts[0]; for (const p of pts) if (Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p; return best; };
+  $("lhit").addEventListener("mousemove", ev => {
+    const r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) * W / r.width, t = t0 + (mx - pl) / iw * range;
+    const ref = near(series[0].pts, t), px = x(ref[0]);
+    xh.setAttribute("x1", px); xh.setAttribute("x2", px); xh.setAttribute("visibility", "visible");
+    let rows = "";
+    series.forEach((sr, k) => {
+      const p = near(sr.pts, ref[0]), dot = $("xd" + k);
+      dot.setAttribute("cx", x(p[0])); dot.setAttribute("cy", y(p[1])); dot.setAttribute("visibility", "visible");
+      const label = sr.key === "grid" ? (p[1] < 0 ? "売電" : "買電") : sr.name;
+      rows += `<i class="sw" style="background:${sr.color}"></i> ${label} <b>${fmt(Math.abs(sr.key === "grid" ? p[1] : p[1]))} W</b><br>`;
+    });
+    const d = jd(ref[0]);
+    tip.innerHTML = `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, "0")}<br>` + rows;
+    tip.style.display = "block";
+    const cx = px * r.width / W, tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(r.width - tw, cx + 10)) + "px"; tip.style.top = "0px";
+  });
+  $("lhit").addEventListener("mouseleave", () => { tip.style.display = "none"; xh.setAttribute("visibility", "hidden"); series.forEach((_, k) => $("xd" + k).setAttribute("visibility", "hidden")); });
+}
+
+// ---------------------------------------------------------------- 上部・今日と今月
+function renderTop() {
+  const n = data.now, st = data.settings, w = n.power_w, hasX = !!(data.solar || data.battery);
+  const max = st.alarm_w * 1.25, pct = w == null ? 0 : Math.max(0, Math.min(1, w / max));
+  $("gFill").style.width = (pct * 100) + "%";
+  $("gFill").style.background = w >= st.alarm_w ? "var(--crit)" : "var(--buy)";
+  $("gMark").style.left = (st.alarm_w / max * 100) + "%";
+  $("gLeft").textContent = `買電 ${fmt(Math.max(w ?? 0, 0))}W`;
+  $("gCap").textContent = `警告ライン ${fmt(st.alarm_w)}W`;
+  let stHtml;
+  if (w == null) stHtml = "";
+  else if (w >= st.alarm_w) stHtml = `<span style="color:var(--crit)">⚠</span> 使いすぎ注意（ブレーカーに注意）`;
+  else if (w >= st.alarm_w * 0.8) stHtml = `<span style="color:var(--warn)">▲</span> 警告ラインまであと ${fmt(st.alarm_w - w)} W`;
+  else stHtml = `<span style="color:var(--good)">●</span> 余裕あり（警告ラインまであと ${fmt(st.alarm_w - Math.max(w, 0))} W）`;
+  $("status").innerHTML = stHtml; $("status").hidden = !stHtml;
+  // 今日・今月の表
+  const T = data.today, M = data.month;
+  const C = data.compare || {}, CY = C.yesterday && !C.yesterday.partial ? C.yesterday : null, CM = C.last_month && !C.last_month.partial ? C.last_month : null;
+  const KEY = {"発電": "gen_kwh", "消費": "use_kwh", "買電": "import_kwh", "売電": "export_kwh", "蓄電池 充電": "charge_kwh", "蓄電池 放電": "discharge_kwh"};
+  const cmpv = (name, v, ref, lab) => {
+    const k = KEY[name]; if (!ref || v == null || ref[k] == null) return "";
+    const dl = v - ref[k], good = (k === "import_kwh" || k === "use_kwh") ? dl < 0 : (k === "gen_kwh" || k === "export_kwh") ? dl > 0 : null;
+    return `<span class="cmpv ${Math.abs(dl) < 0.05 || good == null ? "" : good ? "dn" : "up"}" title="${lab} ${fmt(ref[k], 2)} kWh">${lab === "昨日同時刻" ? "昨日" : "先月"}比${dl >= 0 ? "+" : "−"}${fmt(Math.abs(dl), 1)}</span>`;
+  };
+  let curName = "";
+  const cell = (v, yen, sign, ref, lab) => `<td class="n">${cmpv(curName, v, ref, lab)}<b>${fmt(v, 2)}</b>${yen != null ? `<span class="y">${sign}約${fmt(yen)}円</span>` : ""}</td>`;
+  const rowH = (color, name, a, b, ya, yb, sign) => (curName = name, `<tr><td><span style="display:inline-flex;gap:6px;align-items:center;white-space:nowrap"><i class="sw" style="background:${color}"></i>${name}</span></td>${cell(a, ya, sign, CY, "昨日同時刻")}${cell(b, yb, sign, CM, "先月同日")}</tr>`);
+  $("sumTable").innerHTML = `<tr><th></th><th class="n">今日 kWh</th><th class="n">今月 kWh</th></tr>` +
+    (hasX ? rowH("var(--gen)", "発電", T.gen_kwh, M.gen_kwh) + rowH("var(--use)", "消費", T.use_kwh, M.use_kwh) : "") +
+    rowH("var(--buy)", "買電", T.import_kwh, M.import_kwh, T.buy_yen, M.buy_yen, "") +
+    rowH("var(--sell)", "売電", T.export_kwh, M.export_kwh, T.sell_yen, M.sell_yen, "+") +
+    (data.battery ? rowH("var(--bat)", "蓄電池 充電", T.charge_kwh, M.charge_kwh) + rowH("var(--bat)", "蓄電池 放電", T.discharge_kwh, M.discharge_kwh) : "");
+  const self = T.use_kwh ? Math.max(0, Math.min(100, (1 - T.import_kwh / T.use_kwh) * 100)) : null;
+  $("selfRate").innerHTML = `今月の電気代（見込み） <b>約${fmt(M.bill_yen)}円</b>（${esc(st.plan_name)}・基本料金${fmt(M.basic_yen)}円込み）<br>今月の売電 <b>約${fmt(M.sell_yen)}円</b>（${st.sell_price}円/kWh）` +
+    (hasX && self != null ? `　今日の自給率 <b>${fmt(self)}%</b>` : "") +
+    `<br><span class="note">メーター積算 買電 ${fmt(data.totals.import_kwh, 1)} kWh ・ 売電 ${fmt(data.totals.export_kwh, 1)} kWh ・ 契約 ${fmt(st.contract_ampere)}A</span>`;
+  const upd = n.updated ? new Date(n.updated) : null;
+  $("meta").textContent = (upd ? `更新 ${upd.toLocaleTimeString("ja-JP")}` : "まだ取得していません") +
+    (n.api_remaining != null ? ` ・ API 残り ${n.api_remaining}/30` : "");
+  $("errbox").hidden = !n.error; $("errbox").textContent = n.error || "";
+}
+
+// 蓄電池: 流れ図の下の 1 行と、詳細ダイアログ
+function renderBattery() {
+  const b = data.battery;
+  if (!b) { $("batLine").innerHTML = ""; $("batDetail").textContent = "蓄電池はつながっていません。"; return; }
+  let eta = "";
+  if (b.capacity_wh && b.remaining_wh != null && b.power_w) {
+    const left = b.power_w > 0 ? b.capacity_wh - b.remaining_wh : b.remaining_wh, h = left / Math.abs(b.power_w);
+    if (h > 0 && h < 48) eta = `${b.power_w > 0 ? "満充電" : "空"}まで約<b>${h >= 1 ? Math.floor(h) + "時間" : ""}${Math.round((h % 1) * 60)}分</b>`;
+  }
+  $("batLine").innerHTML = `蓄電池の残り <b>${fmt(b.remaining_wh != null ? b.remaining_wh / 1000 : null, 1)} kWh</b>${b.capacity_wh ? ` / ${fmt(b.capacity_wh / 1000, 1)} kWh` : ""}` +
+    (eta ? ` ・ ${eta}` : "");
+  $("batDetail").innerHTML = `残量 ${fmt(b.soc)}%（残り ${fmt(b.remaining_wh != null ? b.remaining_wh / 1000 : null, 2)} kWh${b.capacity_wh ? ` ／ 容量 ${fmt(b.capacity_wh / 1000, 1)} kWh` : ""}）・ 運転モード ${esc(b.mode || "—")} ・ 状態 ${esc(b.status || "—")}<br>これまでの充電 ${fmt(b.charged_kwh, 0)} kWh・放電 ${fmt(b.discharged_kwh, 0)} kWh` +
+    (b.rated_wh ? `<br>最大：容量 ${fmt(b.rated_wh / 1000, 1)} kWh（使えるのは ${fmt((b.capacity_wh || b.rated_wh) / 1000, 1)} kWh）${b.charge_max_w ? `・充電/放電 ${fmt(b.charge_max_w / 1000, 1)} kW まで` : ""}${b.soh ? `・電池の健康度 ${b.soh}%` : ""}` : "") +
+    (data.solar_stats && data.solar_stats.rated_w ? `<br>太陽光：最大 ${fmt(data.solar_stats.rated_w / 1000, 1)} kW${data.solar_stats.rated_from === "pcs" ? "（パワコンの定格）" : "（パネル容量）"}${data.solar_stats.peak_w ? `・今日の最高 ${fmt(data.solar_stats.peak_w / 1000, 1)} kW（${data.solar_stats.peak_at}、${data.solar_stats.peak_pct}%）` : ""}` : "");
+}
+
+const STATE_COLOR = {charge_grid: "var(--buy)", charge_solar: "var(--gen)", discharge: "var(--bat)", hold: "var(--muted)", full: "var(--sell)"};
+function renderInsight() {
+  const x = data.insight;
+  $("whyCard").hidden = !data.battery;
+  if (!x) { $("insightNow").innerHTML = `<div class="empty">蓄電池の動きは、取得が始まると1分ごとに判定します。</div>`; $("events").innerHTML = ""; return; }
+  const md = s => { const d = new Date(s + "T00:00:00+09:00"); return `${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）`; };
+  const hm = s => new Date(s).toLocaleString("ja-JP", {month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"});
+  let h = "";
+  if (x.now) {
+    h += `<div class="why" style="border-left-color:${STATE_COLOR[x.now.state] || "var(--bat)"}"><div class="t">${esc(x.now.name)}${x.now.band ? `<span class="note">（${esc(x.now.band)}の料金）</span>` : ""}</div>
+      <div>${esc(x.now.reason)}</div>
+      <div class="note">${x.now.since ? `${hm(x.now.since)} から ・ ` : ""}天気・料金・発電からの推定</div></div>`;
+  } else {
+    h += `<div class="empty">蓄電池の動きは、取得が始まると1分ごとに判定します。</div>`;
+  }
+  h += f24Html();   // patch_forecast24_20261112
+  const cd = x.coming_day ? x.coming_day.date : null;
+  if (x.warnings && x.warnings.length) h += `<div style="margin-top:8px;font-size:12px">${placeName()}に発表中: ${x.warnings.map(w => `<span class="warn">${esc(w)}</span>`).join("")}<span class="note">警報が出ると停電に備えて多めに充電します。</span></div>`;
+  h += `<div class="sub">${placeName()}の天気と発電の見込み <span class="note">${sunDark() ? '🌙' : '☀️'} ${sunLine()}</span></div>`;   // patch_sun_20261107
+  h += x.forecast.length ? `<div class="wx">${x.forecast.map(d => `<div class="wxd${d.date === cd ? " on" : ""}"><div class="k">${md(d.date)}${d.date === cd ? " ・次の昼" : ""}</div>
+      <div class="v">${esc(d.weather)}</div>
+      <div class="s">日射 ${fmt(d.radiation_mj, 1)} MJ・日照 ${fmt(d.sunshine_h, 1)}h${d.rain_pct != null ? `・雨 ${fmt(d.rain_pct)}%` : ""}</div>
+      <div class="s">${esc(d.grade_name || "")}${d.gen_kwh != null ? `（約${fmt(d.gen_kwh, 1)} kWh）` : ""}</div></div>`).join("")}</div>`
+    : `<div class="empty">${x.weather_error ? "天気予報を取得できません: " + esc(x.weather_error) : "天気予報を読み込み中です（1時間ごとに更新）。"}</div>`;
+  $("insightNow").innerHTML = h;
+  $("events").innerHTML = x.events.length ? x.events.map(e => `<div class="ev"><div class="h"><span class="m">${hm(e.time)}</span><b style="color:${STATE_COLOR[e.to] || "inherit"}">${esc(e.to_name)}</b>${e.from_name ? `<span class="m">← ${esc(e.from_name)}</span>` : ""}<span class="m">残量 ${fmt(e.soc)}%</span></div>
+      <details><summary>理由と、そのときの値</summary><div>${esc(e.reason)}</div>
+      <div class="m">蓄電池 ${fmt(e.batt_w)} W ・ 発電 ${fmt(e.solar_w)} W ・ 家 ${fmt(e.home_w)} W ・ 買電 ${fmt(e.grid_w)} W${e.band ? ` ・ ${esc(e.band)}` : ""}${e.tomorrow ? ` ・ 予報 ${esc(e.tomorrow.weather)}` : ""}</div></details></div>`).join("")
+    : `<div class="empty">まだ記録はありません。充電・放電・待機が切り替わるたびに、ここに理由と一緒に残ります。</div>`;
+}
+
+// ---------------------------------------------------------------- 電気の流れ（蓄電池は大きな電池の形で残量を見せる）
+function socColor(soc) { return soc == null ? "var(--bat)" : soc <= 20 ? "var(--crit)" : soc <= 35 ? "var(--warn)" : soc >= 95 ? "var(--gen)" : "var(--bat)"; }
+function solarSub(gen, ext) {
+  const ss = data.solar_stats || {}, mx = ss.rated_w ? `最大 ${fmt(ss.rated_w / 1000, 1)} kW` : "";
+  if (gen > 30 && ss.pct != null) return `${mx}の ${ss.pct}%`;
+  if (mx) return `発電なし・${mx}`;
+  return ext.power_w > 0 ? `うち外部機器 ${fmt(ext.power_w)} W` : (gen ? "発電中" : "発電なし");
+}
+function drawFlow() {
+  const sol = data.solar, bat = data.battery, ext = data.external || {};
+  const u = data.now.updated ? new Date(data.now.updated) : null;
+  $("fdTime").textContent = u ? `${u.toLocaleTimeString("ja-JP", {hour: "2-digit", minute: "2-digit"})} 時点` : "";
+  if (!(sol || bat)) { // 太陽光も蓄電池もない家は、大きな数字だけ
+    const w = data.now.power_w;
+    $("fd").innerHTML = `<div class="bignow">${fmt(w == null ? null : Math.abs(w))}<small>W</small></div><div class="batline">${w == null ? "" : w < 0 ? "売電中" : "買電中・" + esc(data.now.level_name || "")}</div>`;
+    return;
+  }
+  const grid = data.now.power_w, gen = (sol ? sol.power_w || 0 : 0) + Math.max(0, ext.power_w || 0);
+  const bw = bat ? bat.power_w || 0 : 0, home = data.home_w, soc = bat ? bat.soc : null;
+  const C = {x: 190, y: 158};
+  const N = {
+    solar: {x: 190, y: 48, color: "var(--gen)", label: "発電", w: gen, sub: solarSub(gen, ext)},  // patch_rated_20261107
+    grid: {x: 48, y: 158, color: grid < 0 ? "var(--sell)" : "var(--buy)", label: grid < 0 ? "売電" : "買電", w: Math.abs(grid || 0), sub: grid < 0 ? "電力会社へ" : grid > 0 ? "電力会社から" : "やりとりなし"},
+    home: {x: 190, y: 268, color: "var(--use)", label: "家で使用", w: home, sub: data.home_estimated ? "推定" : ""},
+  };
+  // 蓄電池: 右側の大きな電池（本体 x 330〜460, y 40〜292）
+  const B = {x: 332, y: 46, w: 128, h: 246, cap: 12};
+  if (bat) N.bat = {x: B.x, y: C.y, color: "var(--bat)", w: Math.abs(bw)};
+  // 流れの向き: true = ノード → 中心
+  const dirIn = {solar: true, grid: grid > 0, bat: bw < 0, home: false};
+  const active = {solar: gen > 20, grid: Math.abs(grid || 0) > 20, bat: Math.abs(bw) > 20, home: (home || 0) > 20};
+  let s = `<svg viewBox="0 0 470 310" role="img" aria-label="電気の流れ。蓄電池の残量 ${fmt(soc)}%">`;
+  for (const k in N) {
+    const n = N[k], into = dirIn[k];
+    const d = into ? `M${n.x},${n.y} L${C.x},${C.y}` : `M${C.x},${C.y} L${n.x},${n.y}`;
+    s += `<path class="pipe" d="M${n.x},${n.y} L${C.x},${C.y}"/>`;
+    if (active[k]) {
+      const sec = Math.max(0.35, Math.min(3, 2.4 / Math.max(0.15, (n.w || 0) / 1000)));
+      s += `<path class="flowl" d="${d}" stroke="${n.color}" style="animation-duration:${sec.toFixed(2)}s"/>`;
+    }
+  }
+  s += `<circle cx="${C.x}" cy="${C.y}" r="7" fill="var(--text2)"/>`;
+  for (const k of ["solar", "grid", "home"]) {
+    const n = N[k], r = 38;
+    s += `<circle class="node" cx="${n.x}" cy="${n.y}" r="${r}" stroke="${active[k] ? n.color : "var(--line)"}"/>`;
+    s += `<text class="nl" x="${n.x}" y="${n.y - 8}">${n.label}</text><text class="nv" x="${n.x}" y="${n.y + 13}">${n.w == null ? "—" : fmt(n.w)}<tspan font-size="11" font-weight="600" fill="var(--text2)"> W</tspan></text>`;
+    if (n.sub) s += `<text class="ns" x="${k === "solar" ? n.x - 92 : n.x}" y="${k === "solar" ? n.y + 4 : k === "home" ? n.y + r + 4 + 10 : n.y + r + 15}">${esc(n.sub)}</text>`;
+  }
+  if (bat) {
+    const col = socColor(soc), p = Math.max(0, Math.min(100, soc || 0)) / 100;
+    const ih = B.h - 12, fh = ih * p, fy = B.y + 6 + ih - fh;
+    const state = bw > 20 ? "充電中" : bw < -20 ? "放電中" : (bat.status || "待機");
+    s += `<rect x="${B.x + B.w / 2 - 24}" y="${B.y - B.cap}" width="48" height="${B.cap + 4}" rx="4" fill="${col}"/>`;
+    s += `<rect x="${B.x}" y="${B.y}" width="${B.w}" height="${B.h}" rx="16" fill="var(--card)" stroke="${col}" stroke-width="4"/>`;
+    s += `<rect class="${bw > 20 ? "chg" : ""}" x="${B.x + 6}" y="${fy}" width="${B.w - 12}" height="${fh}" rx="10" fill="${col}" opacity=".85"/>`;
+    [0.25, 0.5, 0.75].forEach(f => s += `<line x1="${B.x + 6}" x2="${B.x + 18}" y1="${B.y + 6 + ih * (1 - f)}" y2="${B.y + 6 + ih * (1 - f)}" stroke="var(--line)" stroke-width="2"/>`);
+    const cx = B.x + B.w / 2;
+    s += `<text class="bt bl" x="${cx}" y="${B.y + 30}">蓄電池</text>`;
+    s += `<text class="bt soc" x="${cx}" y="${B.y + B.h / 2 + 12}">${fmt(soc)}<tspan dx="2">%</tspan></text>`;
+    s += `<text class="bt bl" x="${cx}" y="${B.y + B.h / 2 + 46}">${esc(state)}</text>`;
+    if (Math.abs(bw) > 20) s += `<text class="bt bs" x="${cx}" y="${B.y + B.h / 2 + 68}">${fmt(Math.abs(bw))} W</text>`;
+  }
+  s += `</svg>`;
+  $("fd").innerHTML = s;
+}
+
+function renderOthers() {
+  // 部屋・家電（画面には要点だけ、全部は詳細ダイアログ）
+  const sens = data.devices.flatMap(d => d.sensors.map(s => ({...s, dev: d.name})));
+  const SKIP = ["スマートメーター", "蓄電池", "太陽光発電", "スマート分電盤"];
+  const acs = data.aircons || [], lanAc = acs.some(a => a.source === "LAN");
+  const ap = data.appliances.filter(a => a.state && !SKIP.includes(a.type) && !(lanAc && a.type === "エアコン"));
+  const sb = data.switchbot || {}, locks = sb.locks || [], allLocked = locks.length && locks.every(l => l.state === "locked");
+  const lt = $("lockTop");
+  lt.hidden = !locks.length;
+  if (locks.length) {
+    lt.className = "status lockst " + (allLocked ? "ok" : "ng");
+    lt.textContent = allLocked ? "🔒 玄関 施錠中" : `🔓 玄関 ${locks.some(l => l.state === "locked") ? "一部解錠" : "解錠中"}（施錠は iPad の画面から）`;
+  }
+  const hhmm = s => s ? new Date(s).toLocaleTimeString("ja-JP", {hour: "2-digit", minute: "2-digit"}) : "";
+  const lastCh = locks.filter(l => l.changed_at).sort((a, b) => a.changed_at < b.changed_at ? 1 : -1)[0];
+  const lockPill = locks.length ? `<div class="pill ${allLocked ? "ok" : "ng"}">玄関 <b>${allLocked ? "施錠中" : "解錠あり"}</b>${locks.length > 1 ? " " + locks.map(l => `${esc(l.name)}:${l.state === "locked" ? "施錠" : l.state === "jammed" ? "異常" : "解錠"}`).join(" ") : ""}${lastCh ? `<br><span class="note">${hhmm(lastCh.changed_at)} に${lastCh.state === "locked" ? "施錠" : "解錠"}</span>` : ""}</div>` : "";
+  const sbRooms = (sb.rooms || []).map(r => `<div class="pill">${esc(r.room)} <b>${r.temp_c == null ? "—" : fmt(r.temp_c, 1) + "℃"}</b>${r.humidity != null ? ` ${fmt(r.humidity)}%` : ""}${r.co2 != null ? ` CO2 ${fmt(r.co2)}ppm` : ""}</div>`).join("");
+  const acPills = acs.filter(a => a.source === "LAN").map(a => `<div class="pill ac">${esc(a.room ? a.room + "の" : "")}${esc(a.name || "エアコン")} <b>${a.error ? "読めません" : a.on ? `${esc(a.mode || "運転")}${a.set_c != null ? " " + a.set_c + "℃" : ""} 運転中` : "停止中"}${a.power_w != null ? ` ${fmt(a.power_w)} W` : ""}</b>${a.today_kwh != null ? ` 今日 ${fmt(a.today_kwh, 1)} kWh` : ""}${!a.error && a.room_c != null ? `<br><span class="note">室温 ${a.room_c}℃${a.out_c != null ? `・外気 ${a.out_c}℃` : ""}${a.power_w != null ? `・${fmt(a.power_w)} W` : ""}</span>` : ""}</div>`).join("");
+  $("home").innerHTML = lockPill + sbRooms + acPills + sens.map(s => `<div class="pill">${esc(s.dev)}の${esc(s.label)} <b>${esc(s.display)}</b></div>`).join("") +
+    ap.map(a => `<div class="pill">${esc(a.name)} <b style="font-size:13px">${esc(a.state)}</b></div>`).join("") ||
+    `<div class="empty">${data.devices_updated ? "センサー・家電の情報はありません。" : "5分以内に読み込みます。"}</div>`;
+  $("sensors").innerHTML = sens.length || (sb.rooms || []).length
+    ? sens.map(s => `<div class="tile"><div class="k">${esc(s.label)}・${esc(s.dev)}</div><div class="v">${esc(s.display)}</div></div>`).join("")
+      + (sb.rooms || []).map(r => `<div class="tile"><div class="k">${esc(r.room)}（SwitchBot）</div><div class="v">${r.temp_c == null ? "—" : fmt(r.temp_c, 1) + "℃"}${r.humidity != null ? ` <small>湿度 ${fmt(r.humidity)}%</small>` : ""}</div><div class="s">${r.battery != null ? `電池 ${r.battery}% ・ ` : ""}${hhmm(r.at)} 取得</div></div>`).join("")
+    : `<div class="empty">${data.devices_updated ? "温度・湿度などのセンサーが付いた Remo は見つかりませんでした（Remo E にはセンサーがありません）。" : "5分以内に読み込みます。"}</div>`;
+  const all = data.appliances;
+  $("appliances").innerHTML = all.length
+    ? `<table><tr><th>名前</th><th>種類</th><th>状態</th><th>Remo</th></tr>${all.map(a => `<tr><td>${esc(a.name)}</td><td>${esc(a.type)}</td><td>${esc(a.state)}</td><td>${esc(a.device)}</td></tr>`).join("")}</table>
+       <p class="note">状態は Remo から操作したときの最後の設定です（本体のリモコンで変えた分は反映されません）。</p>`
+    : `<div class="empty">家電は登録されていません。</div>`;
+  // メーター
+  $("cumBuy").innerHTML = `${fmt(data.totals.import_kwh, 1)}<small>kWh</small>`;
+  $("cumSell").innerHTML = `${fmt(data.totals.export_kwh, 1)}<small>kWh</small>`;
+  $("contract").innerHTML = `${fmt(data.settings.contract_ampere)}<small>A</small>`;
+  $("alarmS").textContent = `警告ライン ${fmt(data.settings.alarm_w)} W`;
+  $("meterRaw").innerHTML = `<table><tr><th>項目</th><th>EPC</th><th class="n">値</th><th>更新</th></tr>${data.meter.map(p =>
+    `<tr><td>${esc(p.label)}<br><span class="note">${esc(p.name)}</span></td><td>0x${Number(p.epc).toString(16).toUpperCase()}</td><td class="n">${esc(p.val)} ${esc(p.unit)}</td><td>${p.updated_at ? new Date(p.updated_at).toLocaleString("ja-JP") : ""}</td></tr>`).join("")}</table>`;
+  $("echonet").innerHTML = data.echonet.length ? `<h2>ほかの ECHONET Lite 機器</h2>` + data.echonet.map(a =>
+    `<details><summary>${esc(a.name)}（${esc(a.type)}）</summary><table><tr><th>項目</th><th>EPC</th><th class="n">値</th></tr>${a.properties.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(p.epc)}</td><td class="n">${esc(p.val)}</td></tr>`).join("")}</table></details>`).join("") : "";
+  const ls = data.log_started ? new Date(data.log_started) : null;
+  $("foot").innerHTML = `電力量（kWh）は、このMacで記録を始めた ${ls ? ls.toLocaleString("ja-JP") : "時点"} 以降の積算値の差から計算しています。それより前は Nature の公開 API から取得できません。` +
+    `金額は「料金の設定」で選んだ四国電力のプランの単価（2026年11月改定後）に、燃料費調整と再エネ賦課金を足した目安です。段階料金やプランに含まれる量は暦の月（1日〜末日）で数えるので、検針日で区切る実際の請求とは少しずれます。`;
+}
+
+let tariffFilled = false;
+function renderTariff() {
+  const t = data.settings.tariff, cat = data.settings.catalog;
+  if (!tariffFilled) {
+    $("tPlan").innerHTML = cat.plans.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    $("tSell").innerHTML = cat.sell_options.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+    $("tPlan").value = t.plan; $("tKva").value = t.contract_kva; $("tDisc").value = String(Math.round(t.denka_discount));
+    $("tFuel").value = t.fuel_adj; $("tRen").value = t.renewable; $("tSell").value = t.sell;
+    $("tYear").value = t.sell_year; $("tCustom").value = t.sell_custom;
+    tariffFilled = true;
+  }
+  const byYear = (cat.sell_options.find(o => o.id === $("tSell").value) || {}).by_year;
+  $("tYearBox").hidden = !byYear; $("tCustomBox").hidden = $("tSell").value !== "custom";
+  $("tDiscBox").hidden = $("tPlan").value !== "denka_e";
+}
+
+function render() {
+  if (!data) return;
+  renderTop();
+  drawFlow();
+  renderBattery();
+  const b = buildBuckets();
+  $("plabel").textContent = b.title;
+  $("next").disabled = b.edges[b.edges.length - 1] > Date.now() / 1000;
+  $("barTable").hidden = !showTable; $("barChart").hidden = showTable;
+  const sum = a => a.reduce((x, c) => x + c, 0);
+  const ti = sum(b.imp), te = sum(b.exp), tby = sum(b.by), tsy = sum(b.sy), net = tsy - tby;
+  const hasX = !!(data.solar || data.battery);
+  $("modeSeg").hidden = !hasX;
+  $("psum").innerHTML = (hasX ? `<span>発電 <b>${fmt(sum(b.gen), 2)}</b></span><span>消費 <b>${fmt(sum(b.use), 2)}</b></span>` : "") + `<span>買電 <b>${fmt(ti, 2)}</b>（約${fmt(tby)}円）</span><span>売電 <b>${fmt(te, 2)}</b>（約${fmt(tsy)}円）</span><span>差し引き <b>${net >= 0 ? "+" : ""}${fmt(net)}</b> 円</span><span class="note">kWh</span>`;
+  { // 前の期間の同じ時間帯までと比べる（今日なら「前日の同じ時刻まで」）
+    const pvb = buildBuckets(prevAnchor()), idx = b.has.map((h, i) => h ? i : -1).filter(i => i >= 0 && pvb.has[i]);
+    if (idx.length) {
+      const sm = (o, k) => idx.reduce((a, i) => a + o[k][i], 0);
+      const one = (k, low) => { const dl = sm(b, k) - sm(pvb, k); const good = low ? dl < 0 : dl > 0; return `${SERIES[k].name} <b style="color:${Math.abs(dl) < 0.05 ? "inherit" : good ? "var(--good)" : "var(--crit)"}">${dl >= 0 ? "+" : "−"}${fmt(Math.abs(dl), 2)}</b>`; };
+      $("psum").innerHTML += `<span>${PREVN[period]}の同じ時間帯と比べて ${hasX ? one("gen") + " " + one("use", true) + " " : ""}${one("imp", true)} ${one("exp")} kWh</span>`;
+    }
+  }
+  if (showTable) drawBarTable(b); else drawBars(b);
+  drawLine();
+  renderInsight();
+  renderOthers();
+  renderTariff();
+}
+
+let pageV = null, failCount = 0, reloadWanted = false;
+function maybeReload() {
+  // 画面ファイルが新しくなったら読み直す（設定ダイアログを開いている・入力中のときは閉じてから）
+  if (!reloadWanted) return;
+  const a = document.activeElement;
+  if ($("more").open || (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))) return;
+  location.reload();
+}
+async function load() {
+  try {
+    const r = await fetch("/api/dashboard", {cache: "no-store"});
+    data = await r.json();
+    failCount = 0; document.body.classList.remove("offline");
+    if (pageV !== null && data.page_v && data.page_v !== pageV) reloadWanted = true;
+    if (data.page_v) pageV = pageV ?? data.page_v;
+    maybeReload();
+    try { render(); } catch (e) { $("errbox").hidden = false; $("errbox").textContent = "表示エラー: " + e.message + "（この文をClaudeに伝えてください）"; console.error(e); }
+    const age = data.now.updated ? (Date.now() - new Date(data.now.updated)) / 60000 : 0;
+    if (age > 5 && !data.now.error) { $("errbox").hidden = false; $("errbox").textContent = `電力の値が ${Math.round(age)} 分前から更新されていません（蓄電池の装置や Nature の API に届いていない可能性があります）`; }
+  } catch (e) {
+    $("meta").textContent = "Mac のプログラムにつながりません（止まっていませんか？）";
+    if (++failCount >= 2) { document.body.classList.add("offline"); $("errbox").hidden = false; $("errbox").textContent = "Mac の電力モニターにつながりません。表示は最後に取れた値のままです（自動で再接続します）"; }
+  }
+}
+$("more").addEventListener("close", maybeReload);
+
+document.querySelectorAll("#periodSeg button").forEach(b => b.onclick = () => {
+  period = b.dataset.p; document.querySelectorAll("#periodSeg button").forEach(x => x.setAttribute("aria-pressed", x === b)); render();
+});
+document.querySelectorAll("#rangeSeg button").forEach(b => b.onclick = () => {
+  range = +b.dataset.r; lineEnd = null; document.querySelectorAll("#rangeSeg button").forEach(x => x.setAttribute("aria-pressed", x === b)); drawLine();
+});
+document.querySelectorAll("#lineModeSeg button").forEach(b => b.onclick = () => {
+  lineMode = b.dataset.lm; document.querySelectorAll("#lineModeSeg button").forEach(x => x.setAttribute("aria-pressed", x === b)); drawLine();
+});
+$("lineCmpBtn").onclick = () => { lineCmp = !lineCmp; $("lineCmpBtn").setAttribute("aria-pressed", lineCmp); drawLine(); };
+$("lPrev").onclick = () => { const now = Math.floor(Date.now() / 1000); lineEnd = (lineEnd || now) - range; drawLine(); };
+$("lNext").onclick = () => { const now = Math.floor(Date.now() / 1000); const e = (lineEnd || now) + range; lineEnd = e >= now - 60 ? null : e; drawLine(); };
+document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => {
+  barMode = b.dataset.m; document.querySelectorAll("#modeSeg button").forEach(x => x.setAttribute("aria-pressed", x === b)); render();
+});
+["tPlan", "tSell"].forEach(id => $(id).addEventListener("change", renderTariff));
+$("tSave").onclick = async () => {
+  const body = {plan: $("tPlan").value, contract_kva: $("tKva").value, denka_discount: $("tDisc").value,
+    fuel_adj: $("tFuel").value, renewable: $("tRen").value, sell: $("tSell").value, sell_year: $("tYear").value, sell_custom: $("tCustom").value};
+  $("tMsg").textContent = "保存中…";
+  try {
+    const r = await fetch("/api/settings", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    if (!r.ok) throw new Error(await r.text());
+    tariffFilled = false; await load(); $("tMsg").textContent = "保存しました";
+  } catch (e) { $("tMsg").textContent = "保存できませんでした: " + e.message; }
+};
+// カードをクリックすると、そのカードだけを画面いっぱいに（もう一度クリックか Esc で戻る）
+// URL の最後に #flow #bar #line #sum #why #log を付けると、最初からそのカードを大きく表示
+const ZOOM = {flow: "fdCard", bar: "barCard", line: "lineCard", sum: "sumCard", why: "whyCard", log: "logCard"};
+function setZoom(card) {
+  document.querySelectorAll("main>.card").forEach(c => {
+    const on = c === card; c.classList.toggle("zoom", on);
+    c.querySelectorAll(".zoomhint").forEach(h => h.textContent = on ? "クリックか Esc キーで戻る" : "クリックで大きく");
+  });
+  const key = card ? Object.keys(ZOOM).find(k => ZOOM[k] === card.id) : null;
+  try { history.replaceState(null, "", key ? "#" + key : location.pathname); } catch (e) {}
+  if (data) render();
+}
+document.querySelectorAll("main>.card").forEach(c => c.addEventListener("click", e => {
+  // ボタンや切り替え、開け閉めの部分を押したときは拡大しない
+  if (e.target.closest("button,a,summary,details,select,input,label,.seg,.nav")) return;
+  if (getSelection && String(getSelection())) return;
+  setZoom(c.classList.contains("zoom") ? null : c);
+}));
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("more").open && document.querySelector("main>.card.zoom")) setZoom(null); });
+if (ZOOM[location.hash.slice(1)]) setZoom($(ZOOM[location.hash.slice(1)]));
+$("moreBtn").onclick = () => $("more").showModal(); $("moreClose").onclick = () => $("more").close();
+$("more").addEventListener("click", e => { if (e.target === $("more")) $("more").close(); });
+$("prev").onclick = () => shift(-1); $("next").onclick = () => shift(1);
+$("tableToggle").onclick = () => { showTable = !showTable; $("tableToggle").textContent = showTable ? "グラフで見る" : "表で見る"; render(); };
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });
+// グラフの枠の大きさが変わったとき（文字の折り返しなど）も描き直して、枠いっぱいに広げる
+const lastSize = {};
+if (window.ResizeObserver) { const ro = new ResizeObserver(es => {
+  if (!data) return;
+  for (const e of es) {
+    const id = e.target.id, sz = Math.round(e.contentRect.width) + "x" + Math.round(e.contentRect.height);
+    if (lastSize[id] === sz) continue; lastSize[id] = sz;
+    if (id === "barChart" && !showTable) drawBars(buildBuckets()); else if (id === "lineChart") drawLine();
+  }
+}); ro.observe($("barChart")); ro.observe($("lineChart")); }
+load(); setInterval(load, 30000);
+loadF24(load); setInterval(() => loadF24(), 10 * 60 * 1000);   // patch_forecast24_20261112
+loadAppl(); setInterval(() => { if (!document.hidden) loadAppl(); }, 20000);   // patch_applnow_20261112
+// patch_features_20261107
+</script>
+<script>/* patch_aircon_20261107: エアコン表示を押すと詳細画面へ */
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('#acChip, .room .ac.on, .room .ac.lan, #ac, .pill.ac');
+  if (!t) return;
+  e.stopPropagation(); e.preventDefault();
+  const ip = t.dataset && t.dataset.ip;
+  location.href = '/aircon' + (ip ? '?ip=' + encodeURIComponent(ip) : '');
+}, true);
+</script>
+<!-- patch_bill_20261107 -->
+<!-- patch_refresh_20261112: 右下の更新ボタン -->
+<button id="rfBtn" aria-label="最新に更新" title="最新に更新" onclick="this.classList.add('spin');setTimeout(function(){location.reload()},250)"
+ style="position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));z-index:90;width:42px;height:42px;border-radius:50%;border:1px solid rgba(127,127,127,.35);background:rgba(127,127,127,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);color:inherit;font:600 20px -apple-system,sans-serif;line-height:1;cursor:pointer;opacity:.75;display:flex;align-items:center;justify-content:center;padding:0">↻</button>
+<style>#rfBtn:hover{opacity:1}#rfBtn.spin{animation:rfspin .6s linear infinite}@keyframes rfspin{to{transform:rotate(360deg)}}@media print{#rfBtn{display:none}}</style>
+</body>
+</html>

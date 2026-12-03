@@ -1,0 +1,19 @@
+# 自分の家のデータ・設定（公開しない）
+config.py
+settings.json
+place.json
+house.json
+house.json.bak
+bill.json
+home_days.json
+appliances_notes.json
+appliances_tags.json
+tags.json
+log/
+backup_*/
+__pycache__/
+.DS_Store
+picow_epaper/font16.bin
+picow_epaper/config.py
+switch_app/*.nro
+switch_app/build/
